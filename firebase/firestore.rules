@@ -75,6 +75,13 @@ service cloud.firestore {
       // Functions touch it, under the catch-all below.
     }
 
+    // The record of every change to a member's devices. Only the Functions write
+    // it, in the same write as the change, and nothing a client holds may read or
+    // alter it: it is what shows a phone was added that the member didn't add.
+    match /deviceEvents/{eventId} {
+      allow read, write: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

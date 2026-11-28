@@ -40,6 +40,27 @@ Revoking disables the user and marks the row. Firestore doesn't check token
 revocation and an ID token lasts an hour, so the rules also read the device's
 `status` and `tokensValidAfter`, which is what cuts a phone off on its next request.
 
+## The record of device changes
+
+Fellowship decides who a member is, so a compromised site could enrol a phone as
+any member, or replace a phone's key, and receive that member's messages from then on.
+That can't be prevented without moving the member list out of WordPress, so it is
+made visible instead.
+
+Every enrolment, key replacement, takeover, sign-out, revoke and removal writes an
+entry to `deviceEvents`, in the same write as the change. An entry holds the member
+and device ids, what happened (`kind`), when (`at`), who did it (`actor`: `member`,
+`device` or `site`), and the sign-in that proved it (`signInProvider`: `google.com`,
+`apple.com`, or `custom` for a Unity password or a device). A takeover also holds
+the platform and label the device had before it moved, and `keyProved`, whether the
+new phone signed with the device's private key (see `takeoverStatement` in
+`src/devices.ts`). There are no addresses or names.
+
+**The site can't change it.** Its account only reads Firestore, the rules refuse
+every client, and no admin function deletes an entry, so erasing a member keeps
+their entries. The daily sweep deletes entries after `DEVICE_EVENT_RETENTION_DAYS`
+(a year), which the site's message retention doesn't affect.
+
 ## Running the tests
 
 They need Node 22 and Java 21. From this directory:

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 import type { Caller, Deps } from '../src/deps';
+import { bySite } from '../src/deviceEvents';
 import * as devices from '../src/devices';
 import { removeDevice, requireLiveDevice, revokeDevice, signOut } from '../src/devices';
 import {
@@ -207,7 +208,7 @@ describe('enrolling', () => {
       await enrol(deps, await googleCaller(), { publicKey: newPublicKey(), platform: 'android' });
     }
 
-    await revokeDevice(deps, first.deviceId);
+    await revokeDevice(deps, first.deviceId, bySite('adminRevoke'));
 
     await expect(enrol(deps, await googleCaller(), { publicKey: newPublicKey(), platform: 'android' }))
       .resolves.toBeDefined();
@@ -236,7 +237,7 @@ describe('replacing a key', () => {
 
   test('a revoked device cannot have its key replaced', async () => {
     const { deps, deviceId } = await enrolled();
-    await revokeDevice(deps, deviceId);
+    await revokeDevice(deps, deviceId, bySite('adminRevoke'));
 
     expect(await reasonOf(replaceKey(deps, await googleCaller(), { deviceId, publicKey: newPublicKey() })))
       .toBe('fellowship_device_revoked');
@@ -283,7 +284,7 @@ describe('taking over a device', () => {
 
   test('an admin revoke stays final', async () => {
     const { deps, deviceId, publicKey } = await enrolled();
-    await revokeDevice(deps, deviceId);
+    await revokeDevice(deps, deviceId, bySite('adminRevoke'));
 
     expect(await reasonOf(takeOverDevice(deps, await googleCaller(), { deviceId, publicKey })))
       .toBe('fellowship_device_revoked');
@@ -333,7 +334,7 @@ describe('taking over a device', () => {
     } else if (reason === 'fellowship_no_such_device') {
       asked = { deviceId: 'd_nobody', publicKey };
     } else {
-      await revokeDevice(deps, deviceId);
+      await revokeDevice(deps, deviceId, bySite('adminRevoke'));
     }
 
     const signIn = await googleCaller();
@@ -380,7 +381,7 @@ describe('cutting a device off', () => {
 
   test('a revoked device is refused at once', async () => {
     const { deps, deviceId } = await enrolled();
-    await revokeDevice(deps, deviceId);
+    await revokeDevice(deps, deviceId, bySite('adminRevoke'));
 
     expect(await reasonOf(requireLiveDevice(deps, deviceCaller(deviceId, 7)))).toBe('fellowship_unauthenticated');
   });
@@ -397,7 +398,7 @@ describe('cutting a device off', () => {
     const device = db.collection('devices').doc(deviceId);
     await device.collection('inbox').doc('m1').set({ k: 'k', p: 'p' });
 
-    await removeDevice(deps, deviceId);
+    await removeDevice(deps, deviceId, bySite('adminRemove'));
 
     expect((await device.get()).exists).toBe(false);
     expect((await device.collection('inbox').get()).size).toBe(0);

@@ -1,5 +1,6 @@
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import * as logger from 'firebase-functions/logger';
+import { DEVICE_EVENT_RETENTION_DAYS } from './config';
 import { Deps, nowSeconds } from './deps';
 
 /**
@@ -139,6 +140,9 @@ export async function countReceipt(
 /**
  * Deletes what has passed the site's retention window, and spent sign-ins that
  * can no longer be replayed. With no window set, or zero, messages are kept.
+ *
+ * The record of device changes has its own fixed window, which the site's
+ * setting doesn't reach.
  */
 export async function sweep(deps: Deps): Promise<void> {
   const now = nowSeconds(deps);
@@ -146,6 +150,10 @@ export async function sweep(deps: Deps): Promise<void> {
 
   const spent = await deps.db.collection('spentIdentities').where('expireAt', '<', now).get();
   spent.docs.forEach((doc) => writer.delete(doc.ref));
+
+  const eventCutoff = Timestamp.fromMillis((now - DEVICE_EVENT_RETENTION_DAYS * SECONDS_IN_A_DAY) * 1000);
+  const events = await deps.db.collection('deviceEvents').where('at', '<', eventCutoff).get();
+  events.docs.forEach((doc) => writer.delete(doc.ref));
 
   const config = await deps.db.collection('config').doc('messaging').get();
   const days = Number(config.get('retentionDays') ?? 0);

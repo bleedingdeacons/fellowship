@@ -1,6 +1,7 @@
 import { HttpsError } from 'firebase-functions/v2/https';
 import { isAudienceKind, requireMemberIds } from './attestation';
 import { Deps } from './deps';
+import { bySite } from './deviceEvents';
 import { removeDevice, revokeDevice } from './devices';
 import { Audience, deliver, reachOf, summary } from './messaging';
 
@@ -17,13 +18,13 @@ import { Audience, deliver, reachOf, summary } from './messaging';
 type Data = Record<string, unknown>;
 
 export async function adminRevoke(deps: Deps, data: Data) {
-  await revokeDevice(deps, requireDeviceId(data.deviceId));
+  await revokeDevice(deps, requireDeviceId(data.deviceId), bySite('adminRevoke'));
 
   return {};
 }
 
 export async function adminRemove(deps: Deps, data: Data) {
-  await removeDevice(deps, requireDeviceId(data.deviceId));
+  await removeDevice(deps, requireDeviceId(data.deviceId), bySite('adminRemove'));
 
   return {};
 }
@@ -31,7 +32,7 @@ export async function adminRemove(deps: Deps, data: Data) {
 /**
  * Cuts off every device of a member nobody should be reaching any more.
  * `remove` is for erasure: their devices and inboxes go altogether, rather than
- * staying as a record.
+ * staying as a record. Their deviceEvents stay either way.
  */
 export async function adminRevokeMember(deps: Deps, data: Data) {
   if (!Number.isInteger(data.memberId) || (data.memberId as number) <= 0) {
@@ -42,9 +43,9 @@ export async function adminRevokeMember(deps: Deps, data: Data) {
 
   for (const device of devices.docs) {
     if (data.remove === true) {
-      await removeDevice(deps, device.id);
+      await removeDevice(deps, device.id, bySite('adminRevokeMember'));
     } else if (device.get('status') === 'live') {
-      await revokeDevice(deps, device.id);
+      await revokeDevice(deps, device.id, bySite('adminRevokeMember'));
     }
   }
 

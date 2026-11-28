@@ -65,3 +65,9 @@ export const PUBLIC_KEY_MIN_BITS = 2048;
 export const PUBLIC_KEY_MAX_LENGTH = 4096;
 export const LABEL_MAX_LENGTH = 200;
 export const PUSH_TOKEN_MAX_LENGTH = 512;
+
+/**
+ * How long the record of device changes is kept. Apart from the site's message
+ * retention on purpose: the site must not be able to shorten its own audit trail.
+ */
+export const DEVICE_EVENT_RETENTION_DAYS = 365;
