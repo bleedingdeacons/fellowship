@@ -8,6 +8,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   collection,
+  deleteDoc,
   doc,
   documentId,
   getDoc,
@@ -153,6 +154,37 @@ describe('who else is refused', () => {
     await assertFails(getDoc(doc(db, 'rateLimits/d_dave')));
     await assertFails(setDoc(doc(db, 'rateLimits/d_dave'), { count: 0 }));
     await assertFails(setDoc(doc(db, 'config/messaging'), { retentionDays: 0 }));
+  });
+});
+
+describe('the record of device changes', () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'deviceEvents/e1'), {
+        memberId: 7,
+        deviceId: 'd_dave',
+        kind: 'enrol',
+        actor: 'member',
+        at: Timestamp.now(),
+      });
+    });
+  });
+
+  test.each([
+    ["the member's own live device", () => as('d_dave', 7)],
+    ['another live device', () => as('d_sue', 8)],
+    ['a revoked device', () => as('d_gone', 7)],
+    ['a signed-in identity that is not a device', () => env.authenticatedContext('pw_7', { identity: 'password', memberId: 7, auth_time: NOW }).firestore()],
+    ['nobody signed in', () => env.unauthenticatedContext().firestore()],
+  ])('%s can neither read nor change it', async (_who, client) => {
+    const db = client();
+
+    await assertFails(getDoc(doc(db, 'deviceEvents/e1')));
+    await assertFails(getDocs(collection(db, 'deviceEvents')));
+    await assertFails(getDocs(query(collection(db, 'deviceEvents'), where('memberId', '==', 7))));
+    await assertFails(setDoc(doc(db, 'deviceEvents/e2'), { memberId: 7, kind: 'enrol' }));
+    await assertFails(updateDoc(doc(db, 'deviceEvents/e1'), { kind: 'signOut' }));
+    await assertFails(deleteDoc(doc(db, 'deviceEvents/e1')));
   });
 });
 

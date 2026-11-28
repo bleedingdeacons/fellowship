@@ -1,5 +1,5 @@
-import { createPublicKey, randomBytes } from 'node:crypto';
-import { FieldValue } from 'firebase-admin/firestore';
+import { constants, createPublicKey, randomBytes, verify } from 'node:crypto';
+import { DocumentSnapshot, FieldValue } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import {
   LABEL_MAX_LENGTH,
@@ -10,12 +10,15 @@ import {
   TAKEOVER_SKEW_SECONDS,
 } from './config';
 import { Caller, Deps, nowSeconds } from './deps';
+import { byDevice, byMember, Cause, deviceEvent } from './deviceEvents';
 import { discardIdentity, identifyMember, proveMember, spendSignIn } from './identity';
 
 /**
  * Each device is its own Firebase user, with the device id as its uid and the
  * member id as a claim. That mirrors Fellowship's device token: one credential
  * per phone, which can be cut off without touching the member's other phones.
+ *
+ * Every change here is recorded in deviceEvents, in the same write as the change.
  */
 
 export interface LiveDevice {
@@ -50,6 +53,8 @@ export async function enrol(deps: Deps, caller: Caller | undefined, data: Data) 
         );
       }
 
+      const event = deviceEvent(deps, byMember('enrol', caller as Caller), { memberId, deviceId, platform });
+
       tx.create(devices.doc(deviceId), {
         memberId,
         platform,
@@ -62,6 +67,7 @@ export async function enrol(deps: Deps, caller: Caller | undefined, data: Data) 
         createdAt: FieldValue.serverTimestamp(),
         lastSeenAt: FieldValue.serverTimestamp(),
       });
+      tx.create(event.ref, event.data);
     });
   } catch (error) {
     await deps.auth.deleteUser(deviceId).catch(() => undefined);
@@ -78,12 +84,22 @@ export async function enrol(deps: Deps, caller: Caller | undefined, data: Data) 
 export async function replaceKey(deps: Deps, caller: Caller | undefined, data: Data) {
   const memberId = await proveMember(deps, caller, data.attestation);
   const publicKey = requirePublicKey(data.publicKey);
-  const ref = await membersLiveDevice(deps, data.deviceId, memberId);
+  const device = await membersLiveDevice(deps, data.deviceId, memberId);
 
-  await ref.update({ publicKey, keyFault: false, lastSeenAt: FieldValue.serverTimestamp() });
+  const event = deviceEvent(deps, byMember('replaceKey', caller as Caller), {
+    memberId,
+    deviceId: device.id,
+    platform: device.get('platform'),
+  });
+
+  await deps.db.batch()
+    .update(device.ref, { publicKey, keyFault: false, lastSeenAt: FieldValue.serverTimestamp() })
+    .create(event.ref, event.data)
+    .commit();
+
   await discardIdentity(deps, caller);
 
-  return { deviceId: ref.id };
+  return { deviceId: device.id };
 }
 
 /**
@@ -94,9 +110,16 @@ export async function replaceKey(deps: Deps, caller: Caller | undefined, data: D
  * final. Link enrols as new when this refuses, with the same sign-in, because
  * an Apple or Google credential can't be presented twice. So the sign-in is only
  * spent once every check has passed.
+ *
+ * <b>The public key alone proves little</b>, because resolveAudience hands it to
+ * every sender. So a phone may also sign takeoverStatement() with the private key,
+ * in `keySignature`. Until every Link sends one, a takeover without it is still
+ * accepted, and recorded with `keyProved: false`. A signature that doesn't verify is
+ * refused as a key mismatch, which Link already answers by enrolling as new.
  */
 export async function takeOverDevice(deps: Deps, caller: Caller | undefined, data: Data) {
   const memberId = await identifyMember(deps, caller, data.attestation);
+  const signIn = caller as Caller;
   const publicKey = requirePublicKey(data.publicKey);
   const moved: Data = {};
 
@@ -108,55 +131,112 @@ export async function takeOverDevice(deps: Deps, caller: Caller | undefined, dat
     moved.label = optionalString(data.label, LABEL_MAX_LENGTH);
   }
 
-  const ref = await membersLiveDevice(deps, data.deviceId, memberId);
-
-  const device = await ref.get();
+  const device = await membersLiveDevice(deps, data.deviceId, memberId);
   if (device.get('publicKey') !== publicKey) {
-    throw new HttpsError('failed-precondition', 'That backup is for an older key.', {
-      reason: 'fellowship_key_mismatch',
-    });
+    throw keyMismatch();
+  }
+
+  const keyProved = data.keySignature !== undefined;
+  if (keyProved && !signedWithKey(publicKey, takeoverStatement(device.id, signIn), data.keySignature)) {
+    throw keyMismatch();
   }
 
   await spendSignIn(deps, caller);
 
-  await deps.auth.revokeRefreshTokens(ref.id);
-  await ref.update({
-    ...moved,
-    tokensValidAfter: nowSeconds(deps) - TAKEOVER_SKEW_SECONDS,
-    pushToken: optionalString(data.pushToken, PUSH_TOKEN_MAX_LENGTH),
-    keyFault: false,
-    lastSeenAt: FieldValue.serverTimestamp(),
-  });
+  const event = deviceEvent(
+    deps,
+    byMember('takeOver', signIn),
+    { memberId, deviceId: device.id, platform: moved.platform ?? device.get('platform') },
+    {
+      keyProved,
+      previous: { platform: device.get('platform') ?? null, label: device.get('label') ?? null },
+    },
+  );
 
-  const token = await deps.auth.createCustomToken(ref.id);
+  await deps.auth.revokeRefreshTokens(device.id);
+  await deps.db.batch()
+    .update(device.ref, {
+      ...moved,
+      tokensValidAfter: nowSeconds(deps) - TAKEOVER_SKEW_SECONDS,
+      pushToken: optionalString(data.pushToken, PUSH_TOKEN_MAX_LENGTH),
+      keyFault: false,
+      lastSeenAt: FieldValue.serverTimestamp(),
+    })
+    .create(event.ref, event.data)
+    .commit();
+
+  const token = await deps.auth.createCustomToken(device.id);
 
   await discardIdentity(deps, caller);
 
-  return { deviceId: ref.id, memberId, token };
+  return { deviceId: device.id, memberId, token };
+}
+
+/**
+ * What a phone signs to take over a device. It is bound to this sign-in, which
+ * works only once, so a signature can't be replayed and needs no nonce from here.
+ * Link signs its UTF-8 bytes with RSA-PSS and SHA-256, with a salt the length of
+ * the hash, and sends the signature base64-encoded.
+ */
+export function takeoverStatement(deviceId: string, caller: Caller): string {
+  return `takeover:${deviceId}:${caller.uid}:${Number(caller.token.auth_time)}`;
 }
 
 export async function signOut(deps: Deps, caller: Caller | undefined) {
   const device = await requireLiveDevice(deps, caller);
 
-  await revokeDevice(deps, device.deviceId);
+  await revokeDevice(deps, device.deviceId, byDevice('signOut', caller as Caller));
 
   return {};
 }
 
 /** The token stops working and the row stays, showing it existed. */
-export async function revokeDevice(deps: Deps, deviceId: string): Promise<void> {
-  await deps.db.collection('devices').doc(deviceId).update({
-    status: 'revoked',
-    pushToken: null,
-    revokedAt: FieldValue.serverTimestamp(),
+export async function revokeDevice(deps: Deps, deviceId: string, cause: Cause): Promise<void> {
+  const ref = deps.db.collection('devices').doc(deviceId);
+
+  await deps.db.runTransaction(async (tx) => {
+    const device = await tx.get(ref);
+    if (!device.exists) {
+      throw noSuchDevice();
+    }
+
+    const event = deviceEvent(deps, cause, {
+      memberId: device.get('memberId'),
+      deviceId,
+      platform: device.get('platform'),
+    });
+
+    tx.update(ref, {
+      status: 'revoked',
+      pushToken: null,
+      revokedAt: FieldValue.serverTimestamp(),
+    });
+    tx.create(event.ref, event.data);
   });
 
   await cutOffUser(deps, deviceId);
 }
 
-/** Destroys the evidence the device ever existed, inbox included. */
-export async function removeDevice(deps: Deps, deviceId: string): Promise<void> {
-  await deps.db.recursiveDelete(deps.db.collection('devices').doc(deviceId));
+/**
+ * Destroys the evidence the device ever existed, inbox included, but not its
+ * record in deviceEvents: erasing that would let whoever asked hide that they had.
+ * The record is written first, so a removal that fails part way is still recorded.
+ */
+export async function removeDevice(deps: Deps, deviceId: string, cause: Cause): Promise<void> {
+  const ref = deps.db.collection('devices').doc(deviceId);
+  const device = await ref.get();
+
+  if (device.exists) {
+    const event = deviceEvent(deps, cause, {
+      memberId: device.get('memberId'),
+      deviceId,
+      platform: device.get('platform'),
+    });
+
+    await event.ref.create(event.data);
+  }
+
+  await deps.db.recursiveDelete(ref);
 
   await deps.auth.deleteUser(deviceId).catch((error: { code?: string }) => {
     if (error.code !== 'auth/user-not-found') {
@@ -188,18 +268,17 @@ export async function requireLiveDevice(deps: Deps, caller: Caller | undefined):
   return { deviceId: caller.uid, memberId: caller.token.memberId as number };
 }
 
-async function membersLiveDevice(deps: Deps, deviceId: unknown, memberId: number) {
+async function membersLiveDevice(deps: Deps, deviceId: unknown, memberId: number): Promise<DocumentSnapshot> {
   if (typeof deviceId !== 'string' || deviceId === '' || deviceId.includes('/')) {
     throw new HttpsError('invalid-argument', 'Which device?', { reason: 'fellowship_bad_request' });
   }
 
-  const ref = deps.db.collection('devices').doc(deviceId);
-  const device = await ref.get();
+  const device = await deps.db.collection('devices').doc(deviceId).get();
 
   // The same answer whether it is somebody else's or does not exist, so ids
   // cannot be walked to learn which are real.
   if (!device.exists || device.get('memberId') !== memberId) {
-    throw new HttpsError('not-found', 'No such device.', { reason: 'fellowship_no_such_device' });
+    throw noSuchDevice();
   }
 
   if (device.get('status') !== 'live') {
@@ -208,7 +287,7 @@ async function membersLiveDevice(deps: Deps, deviceId: unknown, memberId: number
     });
   }
 
-  return ref;
+  return device;
 }
 
 async function cutOffUser(deps: Deps, deviceId: string): Promise<void> {
@@ -219,6 +298,28 @@ async function cutOffUser(deps: Deps, deviceId: string): Promise<void> {
     if ((error as { code?: string }).code !== 'auth/user-not-found') {
       throw error;
     }
+  }
+}
+
+/** Whether `signature` is the device's private key signing `statement`. */
+function signedWithKey(publicKey: string, statement: string, signature: unknown): boolean {
+  if (typeof signature !== 'string' || signature === '' || signature.length > PUBLIC_KEY_MAX_LENGTH) {
+    return false;
+  }
+
+  try {
+    return verify(
+      'sha256',
+      Buffer.from(statement, 'utf8'),
+      {
+        key: createPublicKey({ key: Buffer.from(publicKey, 'base64'), format: 'der', type: 'spki' }),
+        padding: constants.RSA_PKCS1_PSS_PADDING,
+        saltLength: constants.RSA_PSS_SALTLEN_DIGEST,
+      },
+      Buffer.from(signature, 'base64'),
+    );
+  } catch {
+    return false;
   }
 }
 
@@ -256,6 +357,16 @@ function requirePlatform(value: unknown): string {
 
 function optionalString(value: unknown, maxLength: number): string | null {
   return typeof value === 'string' && value !== '' ? value.slice(0, maxLength) : null;
+}
+
+function noSuchDevice(): HttpsError {
+  return new HttpsError('not-found', 'No such device.', { reason: 'fellowship_no_such_device' });
+}
+
+function keyMismatch(): HttpsError {
+  return new HttpsError('failed-precondition', 'That backup is for an older key.', {
+    reason: 'fellowship_key_mismatch',
+  });
 }
 
 function notSignedIn(): HttpsError {
