@@ -160,20 +160,55 @@ describe('who else is refused', () => {
 describe('the record of device changes', () => {
   beforeEach(async () => {
     await env.withSecurityRulesDisabled(async (context) => {
-      await setDoc(doc(context.firestore(), 'deviceEvents/e1'), {
-        memberId: 7,
-        deviceId: 'd_dave',
+      const entry = (memberId: number, deviceId: string) => ({
+        memberId,
+        deviceId,
         kind: 'enrol',
         actor: 'member',
         at: Timestamp.now(),
       });
+
+      await setDoc(doc(context.firestore(), 'deviceEvents/e1'), entry(7, 'd_dave'));
+      await setDoc(doc(context.firestore(), 'deviceEvents/e2'), entry(8, 'd_sue'));
+      await setDoc(doc(context.firestore(), 'deviceEvents/e3'), entry(7, 'd_other'));
     });
+  });
+
+  /** The query Link's device history makes. */
+  const history = (db: ReturnType<typeof as>, memberId: number) =>
+    getDocs(query(collection(db, 'deviceEvents'), where('memberId', '==', memberId), orderBy('at', 'desc'), limit(50)));
+
+  test("a live device reads its own member's entries, including another phone's", async () => {
+    const db = as('d_dave', 7);
+
+    await assertSucceeds(getDoc(doc(db, 'deviceEvents/e1')));
+    await assertSucceeds(getDoc(doc(db, 'deviceEvents/e3')));
+    await assertSucceeds(history(db, 7));
+  });
+
+  test("it can't read another member's, or list without asking for its own member", async () => {
+    const db = as('d_dave', 7);
+
+    await assertFails(getDoc(doc(db, 'deviceEvents/e2')));
+    await assertFails(history(db, 8));
+    await assertFails(getDocs(collection(db, 'deviceEvents')));
+    await assertFails(getDocs(query(collection(db, 'deviceEvents'), orderBy('at', 'desc'), limit(50))));
   });
 
   test.each([
     ["the member's own live device", () => as('d_dave', 7)],
     ['another live device', () => as('d_sue', 8)],
+  ])('%s still cannot change it', async (_who, client) => {
+    const db = client();
+
+    await assertFails(setDoc(doc(db, 'deviceEvents/e9'), { memberId: 7, kind: 'enrol' }));
+    await assertFails(updateDoc(doc(db, 'deviceEvents/e1'), { kind: 'signOut' }));
+    await assertFails(deleteDoc(doc(db, 'deviceEvents/e1')));
+  });
+
+  test.each([
     ['a revoked device', () => as('d_gone', 7)],
+    ['a device that has been taken over', () => as('d_moved', 7)],
     ['a signed-in identity that is not a device', () => env.authenticatedContext('pw_7', { identity: 'password', memberId: 7, auth_time: NOW }).firestore()],
     ['nobody signed in', () => env.unauthenticatedContext().firestore()],
   ])('%s can neither read nor change it', async (_who, client) => {
@@ -182,7 +217,7 @@ describe('the record of device changes', () => {
     await assertFails(getDoc(doc(db, 'deviceEvents/e1')));
     await assertFails(getDocs(collection(db, 'deviceEvents')));
     await assertFails(getDocs(query(collection(db, 'deviceEvents'), where('memberId', '==', 7))));
-    await assertFails(setDoc(doc(db, 'deviceEvents/e2'), { memberId: 7, kind: 'enrol' }));
+    await assertFails(setDoc(doc(db, 'deviceEvents/e9'), { memberId: 7, kind: 'enrol' }));
     await assertFails(updateDoc(doc(db, 'deviceEvents/e1'), { kind: 'signOut' }));
     await assertFails(deleteDoc(doc(db, 'deviceEvents/e1')));
   });

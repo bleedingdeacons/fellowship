@@ -1,11 +1,11 @@
-import { FieldValue, Timestamp } from 'firebase-admin/firestore';
+import { DocumentReference, FieldValue, Timestamp } from 'firebase-admin/firestore';
 import * as logger from 'firebase-functions/logger';
 import { DEVICE_EVENT_RETENTION_DAYS } from './config';
 import { Deps, nowSeconds } from './deps';
 
 /**
- * What runs without anybody calling it: pushes, the counts behind the ticks and
- * the retention sweep.
+ * What runs without anybody calling it: pushes, notices of device changes, the
+ * counts behind the ticks and the retention sweep.
  */
 
 const UNREGISTERED_CODES = [
@@ -47,17 +47,76 @@ export async function pushInboxEntry(
     p: entry.p,
   };
 
+  await pushTo(deps, device, token, envelope, 'A push failed; the phone will collect the message by polling');
+}
+
+/** The changes that give somebody a key to the member's future messages. */
+const NOTIFIED_KINDS = ['enrol', 'replaceKey', 'takeOver'];
+
+/**
+ * Tells a member's other phones that a phone was added, re-keyed or taken over.
+ *
+ * <b>It says that something happened, and nothing else.</b> The kind and the
+ * entry's id, no name and no date: the phone reads the entry itself, over its own
+ * signed-in connection, which the rules allow for its own member's entries.
+ *
+ * The phone the change was made on isn't told: it made the change, and after a
+ * takeover that device id belongs to the new phone. A member whose only phone
+ * this was has nobody to tell; the admin screen shows it.
+ *
+ * A failed push is logged and left. Link also checks its history at every sync,
+ * so a push that doesn't arrive, or a push token somebody cleared, still ends in
+ * the member seeing it. A trigger can run twice; Link keys the notification on
+ * the entry's id, so a repeat replaces itself.
+ */
+export async function pushDeviceNotice(
+  deps: Deps,
+  eventId: string,
+  event: { memberId?: unknown; deviceId?: unknown; kind?: unknown },
+): Promise<void> {
+  if (typeof event.kind !== 'string' || !NOTIFIED_KINDS.includes(event.kind) || !Number.isInteger(event.memberId)) {
+    return;
+  }
+
+  const live = await deps.db.collection('devices')
+    .where('memberId', '==', event.memberId)
+    .where('status', '==', 'live')
+    .get();
+
+  const notice = { v: '1', t: 'device', e: eventId, kind: event.kind };
+
+  await Promise.all(
+    live.docs
+      .filter((device) => device.id !== event.deviceId)
+      .map((device) => {
+        const token = device.get('pushToken');
+
+        return typeof token === 'string' && token !== ''
+          ? pushTo(deps, device.ref, token, notice, 'A device notice failed; the phone will see it at its next sync')
+          : undefined;
+      }),
+  );
+}
+
+/** A data-only push, with a token FCM no longer knows cleared from the device. */
+async function pushTo(
+  deps: Deps,
+  device: DocumentReference,
+  token: string,
+  data: Record<string, string>,
+  failure: string,
+): Promise<void> {
   try {
     await deps.push({
       token,
-      data: envelope,
+      data,
       // Wakes the app from Doze. At normal priority a data message can wait for
       // a maintenance window, which looks the same as not arriving.
       android: { priority: 'high' },
       apns: {
         // 5 is what APNs requires for a silent push; it rejects 10 without an alert.
         headers: { 'apns-priority': '5', 'apns-push-type': 'background' },
-        payload: { aps: { contentAvailable: true }, ...envelope },
+        payload: { aps: { contentAvailable: true }, ...data },
       },
     });
   } catch (error) {
@@ -66,7 +125,7 @@ export async function pushInboxEntry(
       return;
     }
 
-    logger.warn('A push failed; the phone will collect the message by polling', { error: String(error) });
+    logger.warn(failure, { error: String(error) });
   }
 }
 
