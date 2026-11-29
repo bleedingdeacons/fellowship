@@ -8,6 +8,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
+use Fellowship\Devices\DeviceChange;
 use Fellowship\Devices\LinkDevice;
 use Fellowship\Devices\LinkDevices;
 
@@ -43,6 +44,32 @@ final class FirestoreLinkDevices implements LinkDevices
         return $fields === null ? null : self::device($id, $fields);
     }
 
+    public function findMany(array $ids): array
+    {
+        $devices = [];
+        foreach ($this->firestore->getMany('devices', $ids, self::FIELDS) as $id => $fields) {
+            $devices[$id] = self::device($id, $fields);
+        }
+
+        return $devices;
+    }
+
+    public function history(int $memberId, int $limit): array
+    {
+        return array_map(
+            static fn(array $row): DeviceChange => self::change($row['fields']),
+            $this->firestore->memberEvents($memberId, $limit),
+        );
+    }
+
+    public function recentChanges(int $limit): array
+    {
+        return array_map(
+            static fn(array $row): DeviceChange => self::change($row['fields']),
+            $this->firestore->recentEvents($limit),
+        );
+    }
+
     public function revoke(string $id): void
     {
         $this->functions->revoke($id);
@@ -67,6 +94,25 @@ final class FirestoreLinkDevices implements LinkDevices
             FirestoreClient::epoch($fields['createdAt'] ?? null),
             FirestoreClient::epoch($fields['lastSeenAt'] ?? null),
             FirestoreClient::epoch($fields['revokedAt'] ?? null),
+        );
+    }
+
+    /** @param array<string, mixed> $fields */
+    private static function change(array $fields): DeviceChange
+    {
+        $previous = is_array($fields['previous'] ?? null) ? $fields['previous'] : [];
+
+        return new DeviceChange(
+            is_int($fields['memberId'] ?? null) ? $fields['memberId'] : 0,
+            is_string($fields['deviceId'] ?? null) ? $fields['deviceId'] : '',
+            is_string($fields['kind'] ?? null) ? $fields['kind'] : '',
+            is_string($fields['actor'] ?? null) ? $fields['actor'] : '',
+            is_string($fields['signInProvider'] ?? null) ? $fields['signInProvider'] : null,
+            is_string($fields['platform'] ?? null) ? $fields['platform'] : '',
+            FirestoreClient::epoch($fields['at'] ?? null),
+            is_bool($fields['keyProved'] ?? null) ? $fields['keyProved'] : null,
+            is_string($previous['platform'] ?? null) ? $previous['platform'] : '',
+            is_string($previous['label'] ?? null) ? $previous['label'] : '',
         );
     }
 }
