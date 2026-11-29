@@ -56,10 +56,20 @@ the platform and label the device had before it moved, and `keyProved`, whether 
 new phone signed with the device's private key (see `takeoverStatement` in
 `src/devices.ts`). There are no addresses or names.
 
-**The site can't change it.** Its account only reads Firestore, the rules refuse
-every client, and no admin function deletes an entry, so erasing a member keeps
-their entries. The daily sweep deletes entries after `DEVICE_EVENT_RETENTION_DAYS`
+**The site can't change it.** Its account only reads Firestore, no client may write
+an entry, and no admin function deletes one, so erasing a member keeps their
+entries. The daily sweep deletes entries after `DEVICE_EVENT_RETENTION_DAYS`
 (a year), which the site's message retention doesn't affect.
+
+**The member sees it.** A live device may read its own member's entries, and no
+one else's, which is how Link shows the history and notices a change it didn't make.
+When an entry is an enrolment, a key replacement or a takeover, `onDeviceEvent`
+pushes a notice to the member's other live phones: data-only, holding
+`{ v, t: 'device', e: <entry id>, kind }` and nothing else. The phone reads the
+entry itself. Link also checks its history at every sync, so a push that doesn't
+arrive, or a push token somebody cleared, still ends in the member seeing it. A
+member whose only phone it was has no other phone to tell; Fellowship's Devices
+screen shows it.
 
 ## Running the tests
 

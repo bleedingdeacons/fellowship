@@ -76,10 +76,14 @@ service cloud.firestore {
     }
 
     // The record of every change to a member's devices. Only the Functions write
-    // it, in the same write as the change, and nothing a client holds may read or
-    // alter it: it is what shows a phone was added that the member didn't add.
+    // it, in the same write as the change, and nothing a client holds may alter
+    // it: it is what shows a phone was added that the member didn't add.
+    //
+    // A live device reads its own member's entries, which is how Link shows the
+    // member a change they don't recognise. A list has to ask for that member only.
     match /deviceEvents/{eventId} {
-      allow read, write: if false;
+      allow get, list: if isLiveDevice()
+        && resource.data.memberId == request.auth.token.memberId;
     }
 
     match /{document=**} {

@@ -2,7 +2,7 @@ import { constants, generateKeyPairSync, KeyObject, sign as rsaSign } from 'node
 import { Timestamp } from 'firebase-admin/firestore';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { adminRemove, adminRevoke, adminRevokeMember } from '../src/admin';
-import { sweep } from '../src/background';
+import { pushDeviceNotice, sweep } from '../src/background';
 import type { Caller, Deps } from '../src/deps';
 import * as devices from '../src/devices';
 import { signOut, takeoverStatement } from '../src/devices';
@@ -280,5 +280,101 @@ describe('how long the record is kept', () => {
     await sweep(deps);
 
     expect((await db.collection('deviceEvents').get()).docs.map((doc) => doc.id).sort()).toEqual(['new', 'recent']);
+  });
+});
+
+describe("telling the member's other phones", () => {
+  /** A phone for `memberId`, enrolled with its own push token, and its id. */
+  async function phone(deps: Deps, memberId: number, pushToken?: string): Promise<string> {
+    const { deviceId } = await enrol(deps, await unityCaller(memberId), { publicKey: newPublicKey(), platform: 'android', pushToken });
+
+    return deviceId;
+  }
+
+  /** The entry of this kind for this device, as the trigger is handed it. */
+  async function entry(kind: string, deviceId: string): Promise<{ id: string; data: Data }> {
+    const [found] = (await db.collection('deviceEvents').where('kind', '==', kind).where('deviceId', '==', deviceId).get()).docs;
+
+    return { id: found.id, data: found.data() };
+  }
+
+  async function noticeFor(deps: Deps, kind: string, deviceId: string): Promise<void> {
+    const { id, data } = await entry(kind, deviceId);
+
+    await pushDeviceNotice(deps, id, data);
+  }
+
+  test("a new phone is told to the member's other live phones, and only to them", async () => {
+    const { deps, pushes } = fake();
+    await phone(deps, 7, 'first');
+    await phone(deps, 7);
+    const gone = await phone(deps, 7, 'gone');
+    await adminRevoke(deps, { deviceId: gone });
+    await phone(deps, 8, 'sues');
+    const added = await phone(deps, 7, 'added');
+
+    const { id } = await entry('enrol', added);
+    pushes.length = 0;
+    await noticeFor(deps, 'enrol', added);
+
+    expect(pushes.map((push) => push.token)).toEqual(['first']);
+    expect(pushes[0].data).toEqual({ v: '1', t: 'device', e: id, kind: 'enrol' });
+    expect(Object.keys(pushes[0])).not.toContain('notification');
+  });
+
+  test('a replaced key and a takeover are told too, but not to the device they happened to', async () => {
+    const { deps, pushes } = fake();
+    await phone(deps, 7, 'first');
+    const key = keyPair();
+    const { deviceId } = await enrol(deps, await unityCaller(7), { publicKey: key.publicKey, platform: 'android', pushToken: 'second' });
+
+    await replaceKey(deps, await unityCaller(7), { deviceId, publicKey: key.publicKey });
+    pushes.length = 0;
+    await noticeFor(deps, 'replaceKey', deviceId);
+    expect(pushes.map((push) => [push.token, (push.data as Data).kind])).toEqual([['first', 'replaceKey']]);
+
+    await takeOverDevice(deps, await googleCaller(), { deviceId, publicKey: key.publicKey, pushToken: 'third' });
+    pushes.length = 0;
+    await noticeFor(deps, 'takeOver', deviceId);
+    expect(pushes.map((push) => [push.token, (push.data as Data).kind])).toEqual([['first', 'takeOver']]);
+  });
+
+  test('changes that only take access away are not told', async () => {
+    const { deps, pushes } = fake();
+    await phone(deps, 7, 'first');
+    const second = await phone(deps, 7, 'second');
+    const third = await phone(deps, 7, 'third');
+
+    await signOut(deps, deviceCaller(second, 7));
+    await adminRevoke(deps, { deviceId: third });
+    pushes.length = 0;
+
+    await noticeFor(deps, 'signOut', second);
+    await noticeFor(deps, 'adminRevoke', third);
+
+    expect(pushes).toEqual([]);
+  });
+
+  test('an entry that is not one of ours is ignored', async () => {
+    const { deps, pushes } = fake();
+    await phone(deps, 7, 'first');
+    pushes.length = 0;
+
+    await pushDeviceNotice(deps, 'x', { kind: 'enrol', memberId: '7', deviceId: 'd_x' });
+    await pushDeviceNotice(deps, 'x', { memberId: 7, deviceId: 'd_x' });
+
+    expect(pushes).toEqual([]);
+  });
+
+  test("a token FCM no longer knows is cleared, and a failure doesn't throw", async () => {
+    const forgotten = fake({ pushError: 'messaging/registration-token-not-registered' });
+    const first = await phone(forgotten.deps, 7, 'first');
+    await noticeFor(forgotten.deps, 'enrol', await phone(forgotten.deps, 7, 'added'));
+    expect((await db.collection('devices').doc(first).get()).get('pushToken')).toBeNull();
+
+    const failing = fake({ pushError: 'messaging/internal-error' });
+    const other = await phone(failing.deps, 8, 'other');
+    await noticeFor(failing.deps, 'enrol', await phone(failing.deps, 8, 'added'));
+    expect((await db.collection('devices').doc(other).get()).get('pushToken')).toBe('other');
   });
 });

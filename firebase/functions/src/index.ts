@@ -8,7 +8,7 @@ import * as logger from 'firebase-functions/logger';
 import { onMessagePublished } from 'firebase-functions/v2/pubsub';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import * as admin from './admin';
-import { countReceipt, pushInboxEntry, sweep as runSweep } from './background';
+import { countReceipt, pushDeviceNotice, pushInboxEntry, sweep as runSweep } from './background';
 import { googleCertificates, verifiedAttestations } from './attestation';
 import { KILL_SWITCH_ACCOUNT, REGION, RUNTIME_ACCOUNT, SITE_ACCOUNTS } from './config';
 import { Deps } from './deps';
@@ -97,6 +97,16 @@ export const onInboxEntry = onDocumentCreated(
         p: entry.p,
         senderMemberId: entry.senderMemberId,
       });
+    }
+  },
+);
+
+export const onDeviceEvent = onDocumentCreated(
+  { ...common, document: 'deviceEvents/{eventId}' },
+  async (event) => {
+    const entry = event.data?.data();
+    if (entry !== undefined) {
+      await pushDeviceNotice(deps(), event.params.eventId, entry);
     }
   },
 );
