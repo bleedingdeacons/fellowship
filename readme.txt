@@ -33,6 +33,10 @@ Messages can be addressed to named members, a committee or the GSRs, from the ap
 
 **Fellowship → Devices**, then Revoke. The device stops working at once and its record is kept. Remove deletes the record and its inbox, and is for tidying up test enrolments and erasure requests.
 
+= How do I see what has happened to a member's phones? =
+
+**Fellowship → Devices** shows the recent device changes across all members, and each member's name links to their own history: phones added, keys replaced, phones taken over, signed out, revoked and removed, with who did it and how they signed in. A change made by an admin, a sign-in method the member hadn't used before, and a takeover without the old key are flagged. This history is shown by the site, so a compromised site could hide it; members are also told in Link itself when a phone is added to their account, and that does not depend on the site.
+
 = Can I turn Fellowship off without deactivating it? =
 
 Define `FELLOWSHIP_KILL` as true in wp-config.php. No routes and no admin pages.

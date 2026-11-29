@@ -31,6 +31,35 @@ interface LinkDevices
     public function find(string $id): ?LinkDevice;
 
     /**
+     * Those of these that still exist, in one request.
+     *
+     * @param list<string> $ids
+     *
+     * @return array<string, LinkDevice> Keyed by id.
+     *
+     * @throws FirebaseUnavailable
+     */
+    public function findMany(array $ids): array;
+
+    /**
+     * One member's device changes, newest first.
+     *
+     * @return list<DeviceChange>
+     *
+     * @throws FirebaseUnavailable
+     */
+    public function history(int $memberId, int $limit): array;
+
+    /**
+     * Every member's device changes, newest first.
+     *
+     * @return list<DeviceChange>
+     *
+     * @throws FirebaseUnavailable
+     */
+    public function recentChanges(int $limit): array;
+
+    /**
      * Cut the handset off and keep the record.
      *
      * @throws FirebaseUnavailable

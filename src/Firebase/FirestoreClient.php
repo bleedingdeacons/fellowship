@@ -29,6 +29,9 @@ final class FirestoreClient
 
     private const TIMEOUT_SECONDS = 10;
 
+    /** A `deviceEvents` entry: ids and what happened, never a name or an address. */
+    private const EVENT_FIELDS = ['memberId', 'deviceId', 'kind', 'actor', 'signInProvider', 'platform', 'at', 'keyProved', 'previous'];
+
     /** @var Closure(): ?ServiceAccount */
     private readonly Closure $account;
 
@@ -85,46 +88,105 @@ final class FirestoreClient
      */
     public function query(string $collection, array $fields, string $newestBy, int $limit, int $offset): array
     {
+        return $this->runQuery([
+            'from'    => [['collectionId' => $collection]],
+            'select'  => self::select($fields),
+            'orderBy' => [['field' => ['fieldPath' => $newestBy], 'direction' => 'DESCENDING']],
+            'limit'   => $limit,
+            'offset'  => $offset,
+        ]);
+    }
+
+    /**
+     * One member's device changes, newest first.
+     *
+     * Uses the composite index on `memberId` then `at` descending.
+     *
+     * @return list<array{id: string, fields: array<string, mixed>}>
+     *
+     * @throws FirebaseUnavailable When Firestore couldn't be asked.
+     */
+    public function memberEvents(int $memberId, int $limit): array
+    {
+        return $this->runQuery([
+            'from'    => [['collectionId' => 'deviceEvents']],
+            'select'  => self::select(self::EVENT_FIELDS),
+            'where'   => [
+                'fieldFilter' => [
+                    'field' => ['fieldPath' => 'memberId'],
+                    'op'    => 'EQUAL',
+                    'value' => ['integerValue' => (string) $memberId],
+                ],
+            ],
+            'orderBy' => [['field' => ['fieldPath' => 'at'], 'direction' => 'DESCENDING']],
+            'limit'   => $limit,
+        ]);
+    }
+
+    /**
+     * Every member's device changes, newest first.
+     *
+     * @return list<array{id: string, fields: array<string, mixed>}>
+     *
+     * @throws FirebaseUnavailable When Firestore couldn't be asked.
+     */
+    public function recentEvents(int $limit): array
+    {
+        return $this->runQuery([
+            'from'    => [['collectionId' => 'deviceEvents']],
+            'select'  => self::select(self::EVENT_FIELDS),
+            'orderBy' => [['field' => ['fieldPath' => 'at'], 'direction' => 'DESCENDING']],
+            'limit'   => $limit,
+        ]);
+    }
+
+    /**
+     * Several documents of one collection in one request. Missing ones are left out.
+     *
+     * @param list<string> $ids
+     * @param list<string> $fields Which to fetch.
+     *
+     * @return array<string, array<string, mixed>> Fields, keyed by document id.
+     *
+     * @throws FirebaseUnavailable When Firestore couldn't be asked.
+     */
+    public function getMany(string $collection, array $ids, array $fields): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
         $account = ($this->account)();
         if ($account === null) {
             throw new FirebaseUnavailable('No service account is configured.');
         }
 
+        $name = 'projects/' . $account->projectId . '/databases/(default)/documents/' . $collection . '/';
+
         [$status, $body] = $this->request(
             'POST',
-            $this->root($account) . ':runQuery',
+            $this->root($account) . ':batchGet',
             [
-                'structuredQuery' => [
-                    'from'    => [['collectionId' => $collection]],
-                    'select'  => ['fields' => array_map(
-                        static fn(string $field): array => ['fieldPath' => $field],
-                        $fields,
-                    )],
-                    'orderBy' => [['field' => ['fieldPath' => $newestBy], 'direction' => 'DESCENDING']],
-                    'limit'   => $limit,
-                    'offset'  => $offset,
-                ],
+                'documents' => array_map(static fn(string $id): string => $name . $id, array_values(array_unique($ids))),
+                'mask'      => ['fieldPaths' => $fields],
             ],
         );
 
         if ($status !== 200 || !is_array($body)) {
-            throw $this->unavailable('query', $status);
+            throw $this->unavailable('batchGet', $status);
         }
 
-        $rows = [];
+        $documents = [];
         foreach ($body as $row) {
-            $document = is_array($row) ? ($row['document'] ?? null) : null;
+            $document = is_array($row) ? ($row['found'] ?? null) : null;
             if (!is_array($document) || !is_string($document['name'] ?? null)) {
                 continue;
             }
 
-            $rows[] = [
-                'id'     => substr((string) strrchr('/' . $document['name'], '/'), 1),
-                'fields' => self::decodeFields($document['fields'] ?? []),
-            ];
+            $documents[self::idOf($document['name'])] = self::decodeFields($document['fields'] ?? []);
         }
 
-        return $rows;
+        return $documents;
     }
 
     /** A Firestore timestamp as Unix seconds, or 0 when there isn't one. */
@@ -189,6 +251,65 @@ final class FirestoreClient
         }
 
         return $ids;
+    }
+
+    /**
+     * @param array<string, mixed> $structuredQuery
+     *
+     * @return list<array{id: string, fields: array<string, mixed>}>
+     *
+     * @throws FirebaseUnavailable When Firestore couldn't be asked.
+     */
+    private function runQuery(array $structuredQuery): array
+    {
+        $account = ($this->account)();
+        if ($account === null) {
+            throw new FirebaseUnavailable('No service account is configured.');
+        }
+
+        [$status, $body] = $this->request(
+            'POST',
+            $this->root($account) . ':runQuery',
+            ['structuredQuery' => $structuredQuery],
+        );
+
+        if ($status !== 200 || !is_array($body)) {
+            throw $this->unavailable('query', $status);
+        }
+
+        $rows = [];
+        foreach ($body as $row) {
+            $document = is_array($row) ? ($row['document'] ?? null) : null;
+            if (!is_array($document) || !is_string($document['name'] ?? null)) {
+                continue;
+            }
+
+            $rows[] = [
+                'id'     => self::idOf($document['name']),
+                'fields' => self::decodeFields($document['fields'] ?? []),
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param list<string> $fields
+     *
+     * @return array{fields: list<array{fieldPath: string}>}
+     */
+    private static function select(array $fields): array
+    {
+        return ['fields' => array_map(
+            static fn(string $field): array => ['fieldPath' => $field],
+            $fields,
+        )];
+    }
+
+    /** The last segment of a document's full name. */
+    private static function idOf(string $name): string
+    {
+        return substr((string) strrchr('/' . $name, '/'), 1);
     }
 
     /**
@@ -292,6 +413,9 @@ final class FirestoreClient
             array_key_exists('booleanValue', $value)   => (bool) $value['booleanValue'],
             array_key_exists('doubleValue', $value)    => (float) $value['doubleValue'],
             array_key_exists('timestampValue', $value) => (string) $value['timestampValue'],
+            array_key_exists('mapValue', $value)       => self::decodeFields(
+                is_array($value['mapValue']) ? ($value['mapValue']['fields'] ?? []) : [],
+            ),
             default                                    => null,
         };
     }

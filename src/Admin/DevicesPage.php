@@ -10,6 +10,7 @@ if (!defined('ABSPATH')) {
 
 use Fellowship\Auth\PasswordAuthenticator;
 use Fellowship\Core\Capabilities;
+use Fellowship\Devices\DeviceChange;
 use Fellowship\Devices\LinkDevice;
 use Fellowship\Devices\LinkDevices;
 use Fellowship\Devices\MemberGate;
@@ -39,6 +40,13 @@ use Unity\Members\Interfaces\MemberRepository;
  * table never did. This screen says so rather than showing an empty list or
  * claiming a device was cut off when it wasn't.
  *
+ * <b>The device history is shown by the site, so it is only as honest as
+ * the site.</b> Fellowship decides who a member is, so a compromised site
+ * could enrol a phone as any member. The Functions record every change in
+ * `deviceEvents`, and the site cannot alter that record, but this screen is
+ * still the site choosing what to show. The member's own notice in Link is
+ * the check that does not depend on it.
+ *
  * Reading this screen needs Scrutiny's view capability — it lists
  * members against devices. Acting on it needs Fellowship's own
  * {@see Capabilities::MANAGE_DEVICES}, so a reader who may audit is not
@@ -56,6 +64,12 @@ final class DevicesPage
 
     private const NONCE = 'fellowship_device_action';
     private const PER_PAGE = 25;
+
+    /** The newest changes across every member, above the device list. */
+    private const RECENT_CHANGES = 20;
+
+    /** One member's history. */
+    private const MEMBER_CHANGES = 50;
 
     /** A Firebase device id. Anything else was never on this screen. */
     private const DEVICE_ID = '/^d_[a-f0-9]{1,64}$/';
@@ -100,6 +114,15 @@ final class DevicesPage
         // page chose to render is not a permission check.
         $canManage = current_user_can(self::MANAGE_CAPABILITY);
 
+        // Cast before anything reads it: it becomes a Firestore query value and
+        // a link, and only ever as a positive integer.
+        $member = (int) filter_var($_GET['member'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($member > 0) {
+            $this->renderMemberHistory($member);
+
+            return;
+        }
+
         $page = max(1, (int) filter_var($_GET['paged'] ?? null, FILTER_VALIDATE_INT));
 
         echo '<div class="wrap">';
@@ -121,6 +144,10 @@ final class DevicesPage
             return;
         }
 
+        $this->recentChanges();
+
+        echo '<h2>' . esc_html__('Devices', 'fellowship') . '</h2>';
+
         if ($rows === []) {
             echo '<p>' . esc_html__('No handsets have been enrolled yet.', 'fellowship') . '</p></div>';
             return;
@@ -140,7 +167,9 @@ final class DevicesPage
 
         foreach (array_slice($rows, 0, self::PER_PAGE) as $device) {
             echo '<tr>';
-            echo '<td>' . esc_html($this->memberName($device)) . '</td>';
+            echo '<td>';
+            $this->memberLink($device->memberId);
+            echo '</td>';
             echo '<td>' . esc_html($device->label !== '' ? $device->label : __('(unnamed)', 'fellowship'));
             echo ' <span class="description">' . esc_html($device->platform) . '</span></td>';
             // "Poll only" on its own sends somebody to the Firebase console for a
@@ -481,9 +510,302 @@ final class DevicesPage
         echo '>' . esc_html($label) . '</button></form>';
     }
 
-    private function memberName(LinkDevice $device): string
+    /**
+     * One member's device changes, newest first: what was done, to which phone,
+     * by whom, and with which sign-in.
+     */
+    private function renderMemberHistory(int $memberId): void
     {
-        $member = $device->memberId > 0 ? $this->members->findById($device->memberId) : null;
+        echo '<div class="wrap">';
+        echo '<h1>' . esc_html(sprintf(__('Device history: %s', 'fellowship'), $this->memberName($memberId))) . '</h1>';
+        echo '<p><a href="' . esc_url(add_query_arg(['page' => self::PAGE_SLUG], admin_url('admin.php'))) . '">'
+            . esc_html__('All devices', 'fellowship') . '</a></p>';
+
+        $this->historyCaveat();
+
+        try {
+            $changes = $this->devices->history($memberId, self::MEMBER_CHANGES);
+            $devices = $this->devices->findMany(self::deviceIds($changes));
+        } catch (FirebaseUnavailable) {
+            echo '<div class="notice notice-error"><p>'
+                . esc_html__('Firebase could not be reached, so this member\'s device history can\'t be shown right now. Please try again.', 'fellowship')
+                . '</p></div></div>';
+            return;
+        }
+
+        if ($changes === []) {
+            echo '<p>' . esc_html__('No device changes are recorded for this member.', 'fellowship') . '</p></div>';
+            return;
+        }
+
+        $this->changesTable($changes, $devices, false);
+
+        echo '</div>';
+    }
+
+    /**
+     * The newest changes across every member. A burst of enrolments made by a
+     * compromised site would show here first.
+     */
+    private function recentChanges(): void
+    {
+        echo '<h2>' . esc_html__('Recent device changes', 'fellowship') . '</h2>';
+
+        $this->historyCaveat();
+
+        try {
+            $changes = $this->devices->recentChanges(self::RECENT_CHANGES);
+            $devices = $this->devices->findMany(self::deviceIds($changes));
+        } catch (FirebaseUnavailable) {
+            echo '<div class="notice notice-error"><p>'
+                . esc_html__('Firebase could not be reached, so the recent device changes can\'t be shown right now. Please try again.', 'fellowship')
+                . '</p></div>';
+            return;
+        }
+
+        if ($changes === []) {
+            echo '<p>' . esc_html__('No device changes have been recorded yet.', 'fellowship') . '</p>';
+            return;
+        }
+
+        $this->changesTable($changes, $devices, true);
+    }
+
+    private function historyCaveat(): void
+    {
+        echo '<p class="description">'
+            . esc_html__(
+                'Firebase records every change to a member\'s phones, and this site cannot alter that record. This list is still shown by this site, so a site that had been broken into could hide entries. Members are also told in Link, on their other phones, when a phone is added to their account or its key changes, and that does not depend on this site. Entries are kept for a year.',
+                'fellowship'
+            )
+            . '</p>';
+    }
+
+    /**
+     * Echoed rather than returned, for the reason {@see status()} gives: every
+     * value is escaped where it is written.
+     *
+     * @param list<DeviceChange>        $changes Newest first.
+     * @param array<string, LinkDevice> $devices Those that still exist, by id.
+     */
+    private function changesTable(array $changes, array $devices, bool $withMember): void
+    {
+        $flags = self::flags($changes);
+
+        echo '<table class="wp-list-table widefat fixed striped">';
+        echo '<thead><tr>';
+        echo '<th scope="col">' . esc_html__('When', 'fellowship') . '</th>';
+        if ($withMember) {
+            echo '<th scope="col">' . esc_html__('Member', 'fellowship') . '</th>';
+        }
+        echo '<th scope="col">' . esc_html__('Change', 'fellowship') . '</th>';
+        echo '<th scope="col">' . esc_html__('Device', 'fellowship') . '</th>';
+        echo '<th scope="col">' . esc_html__('By', 'fellowship') . '</th>';
+        echo '<th scope="col">' . esc_html__('Sign-in', 'fellowship') . '</th>';
+        if (!$withMember) {
+            echo '<th scope="col">' . esc_html__('Key proved', 'fellowship') . '</th>';
+        }
+        echo '<th scope="col">' . esc_html__('Worth a look', 'fellowship') . '</th>';
+        echo '</tr></thead><tbody>';
+
+        foreach ($changes as $i => $change) {
+            echo '<tr>';
+            echo '<td>' . esc_html($this->when($change->at)) . '</td>';
+
+            if ($withMember) {
+                echo '<td>';
+                $this->memberLink($change->memberId);
+                echo '</td>';
+            }
+
+            echo '<td>' . esc_html(self::changeWords($change->kind));
+            if ($change->kind === 'takeOver' && ($change->previousLabel !== '' || $change->previousPlatform !== '')) {
+                $previous = $change->previousLabel !== '' ? $change->previousLabel : __('(unnamed)', 'fellowship');
+                echo '<br><span class="description">'
+                    . esc_html(sprintf(__('was %s', 'fellowship'), trim($previous . ' ' . $change->previousPlatform)))
+                    . '</span>';
+            }
+            echo '</td>';
+
+            echo '<td>';
+            $this->deviceCell($change, $devices[$change->deviceId] ?? null);
+            echo '</td>';
+
+            echo '<td>' . esc_html(self::actorWords($change->actor)) . '</td>';
+            echo '<td>' . esc_html(self::signInWords($change)) . '</td>';
+
+            if (!$withMember) {
+                echo '<td>' . esc_html(self::keyProvedWords($change)) . '</td>';
+            }
+
+            echo '<td>';
+            foreach ($flags[$i] ?? [] as $n => $flag) {
+                echo ($n > 0 ? '<br>' : '')
+                    . '<span class="fellowship-flag" style="color:#b32d2e"><strong>' . esc_html($flag) . '</strong></span>';
+            }
+            echo '</td>';
+
+            echo '</tr>';
+        }
+
+        echo '</tbody></table>';
+    }
+
+    /**
+     * The device as it is now when its record still exists, and otherwise as the
+     * entry left it: a platform and the start of its id.
+     */
+    private function deviceCell(DeviceChange $change, ?LinkDevice $device): void
+    {
+        if ($device !== null) {
+            echo esc_html($device->label !== '' ? $device->label : __('(unnamed)', 'fellowship'));
+            echo ' <span class="description">' . esc_html($device->platform) . '</span>';
+
+            return;
+        }
+
+        echo esc_html($change->platform !== '' ? $change->platform : __('(unknown)', 'fellowship'));
+        echo ' <code>' . esc_html(substr($change->deviceId, 0, 10)) . '</code>';
+        echo ' <span class="description">' . esc_html__('removed', 'fellowship') . '</span>';
+    }
+
+    /**
+     * What stands out in a history, by entry. Worked out from the oldest entry
+     * shown to the newest, because "a sign-in not used before" means before
+     * *that* entry.
+     *
+     * <b>Only what is shown is known.</b> A method last used before the oldest
+     * entry on screen counts as new, and a member's oldest entry on screen flags
+     * nothing for its method, since there is nothing to compare it with.
+     *
+     * @param list<DeviceChange> $changes Newest first.
+     *
+     * @return array<int, list<string>> Keyed like $changes.
+     */
+    private static function flags(array $changes): array
+    {
+        $flags = [];
+
+        /** @var array<int, array<string, true>> $used Sign-in methods each member has used so far. */
+        $used = [];
+
+        for ($i = count($changes) - 1; $i >= 0; $i--) {
+            $change = $changes[$i];
+            $flags[$i] = [];
+
+            if ($change->actor === DeviceChange::ACTOR_SITE) {
+                $flags[$i][] = __('Made by an admin, not the member', 'fellowship');
+            }
+
+            // A person's sign-in. A phone's own token is `custom` too, and is not one.
+            $provider = $change->actor === DeviceChange::ACTOR_MEMBER ? $change->signInProvider : null;
+
+            if (
+                $provider !== null
+                && $change->kind === 'enrol'
+                && isset($used[$change->memberId])
+                && !isset($used[$change->memberId][$provider])
+            ) {
+                $flags[$i][] = sprintf(__('Sign-in not used before: %s', 'fellowship'), self::signInWords($change));
+            }
+
+            if ($change->kind === 'takeOver' && $change->keyProved === false) {
+                $flags[$i][] = __('Taken over without the old key', 'fellowship');
+            }
+
+            if ($provider !== null) {
+                $used[$change->memberId][$provider] = true;
+            }
+        }
+
+        return $flags;
+    }
+
+    private static function changeWords(string $kind): string
+    {
+        return match ($kind) {
+            'enrol'             => __('Phone added', 'fellowship'),
+            'replaceKey'        => __('Key replaced', 'fellowship'),
+            'takeOver'          => __('Moved to a new phone', 'fellowship'),
+            'signOut'           => __('Signed out', 'fellowship'),
+            'adminRevoke'       => __('Revoked', 'fellowship'),
+            'adminRemove'       => __('Removed', 'fellowship'),
+            'adminRevokeMember' => __('Revoked with all the member\'s phones', 'fellowship'),
+            default             => $kind,
+        };
+    }
+
+    private static function actorWords(string $actor): string
+    {
+        return match ($actor) {
+            DeviceChange::ACTOR_MEMBER => __('the member', 'fellowship'),
+            DeviceChange::ACTOR_DEVICE => __('the phone', 'fellowship'),
+            DeviceChange::ACTOR_SITE   => __('an admin', 'fellowship'),
+            default                    => $actor,
+        };
+    }
+
+    /**
+     * Firebase's sign-in provider, as a person would say it. `custom` is a
+     * password for a member's sign-in, and the phone's own token for a phone's.
+     */
+    private static function signInWords(DeviceChange $change): string
+    {
+        return match ($change->signInProvider) {
+            'google.com' => __('Google', 'fellowship'),
+            'apple.com'  => __('Apple', 'fellowship'),
+            'custom'     => $change->actor === DeviceChange::ACTOR_MEMBER ? __('password', 'fellowship') : '-',
+            null, ''     => '-',
+            default      => $change->signInProvider,
+        };
+    }
+
+    private static function keyProvedWords(DeviceChange $change): string
+    {
+        if ($change->kind !== 'takeOver') {
+            return '';
+        }
+
+        return match ($change->keyProved) {
+            true  => __('Yes', 'fellowship'),
+            false => __('No', 'fellowship'),
+            null  => '-',
+        };
+    }
+
+    /**
+     * Only well-formed device ids are looked up: each becomes part of a
+     * Firestore document name.
+     *
+     * @param list<DeviceChange> $changes
+     *
+     * @return list<string>
+     */
+    private static function deviceIds(array $changes): array
+    {
+        return array_values(array_unique(array_filter(
+            array_map(static fn(DeviceChange $change): string => $change->deviceId, $changes),
+            static fn(string $id): bool => preg_match(self::DEVICE_ID, $id) === 1,
+        )));
+    }
+
+    /** The member's name, linked to their device history. */
+    private function memberLink(int $memberId): void
+    {
+        if ($memberId <= 0) {
+            echo esc_html($this->memberName($memberId));
+
+            return;
+        }
+
+        echo '<a href="' . esc_url(add_query_arg(['page' => self::PAGE_SLUG, 'member' => $memberId], admin_url('admin.php'))) . '">'
+            . esc_html($this->memberName($memberId))
+            . '</a>';
+    }
+
+    private function memberName(int $memberId): string
+    {
+        $member = $memberId > 0 ? $this->members->findById($memberId) : null;
 
         if ($member === null) {
             // The member has gone from Unity but the device remains. Worth showing as

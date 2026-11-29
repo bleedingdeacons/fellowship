@@ -116,6 +116,35 @@ once, and each day revokes the devices of anyone the gate now refuses, unless
 that would be an implausible share of members. Signing out of Link revokes
 that phone through the `signOut` Function.
 
+### Device history
+
+The Functions record every change to a member's phones in Firestore's
+`deviceEvents` (see [`firebase/`](firebase/README.md)): a phone added, a key
+replaced, a phone taken over, signed out, revoked or removed. The Devices
+screen shows them:
+
+- **Recent device changes**, above the device list: the newest 20 across all
+  members. A burst of enrolments would show here first.
+- **A member's history**: each member in the device list links to
+  `&member=<id>`, their newest 50 changes, with when, what, which phone (its
+  label while its record exists, else its platform and the start of its id),
+  by whom (the member, the phone itself, or an admin) and with which sign-in
+  (Google, Apple or password), and whether a takeover proved the old key.
+
+Three kinds of entry are flagged, so they stand out: a change made by the site
+(an admin, or the member watch), an enrolment with a sign-in method that
+member hadn't used earlier in what is shown, and a takeover without the old
+key. Entries are kept for a year, whatever the message retention.
+
+**This view is shown by the site, so a compromised site could hide it.**
+Fellowship decides who a member is, which is why the history exists: a
+compromised site could enrol a phone as any member. The site can't alter or
+delete an entry (its service account only reads Firestore, and no admin
+Function deletes one), but it chooses what this screen shows. The check that
+doesn't depend on the site is the member's own notice in Link: the Functions
+tell a member's other phones when a phone is added, its key is replaced or it
+is taken over, and Link reads the member's history from Firestore itself.
+
 ## REST API
 
 Everything is under `fellowship/v1` and everything requires HTTPS.
