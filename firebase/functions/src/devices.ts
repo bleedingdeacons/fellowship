@@ -41,11 +41,15 @@ export async function enrol(deps: Deps, caller: Caller | undefined, data: Data) 
     await deps.auth.setCustomUserClaims(deviceId, { memberId, kind: 'device' });
 
     const devices = deps.db.collection('devices');
+    const fellow = deps.db.collection('fellows').doc(String(memberId));
 
-    // In a transaction, so two sign-ins at once cannot both take the last place.
+    // In a transaction, so two sign-ins at once cannot both take the last place,
+    // nor both be the member's first.
     await deps.db.runTransaction(async (tx) => {
-      const live = await tx.get(devices.where('memberId', '==', memberId).where('status', '==', 'live'));
-      if (live.size >= MAX_DEVICES_PER_MEMBER) {
+      const all = await tx.get(devices.where('memberId', '==', memberId));
+      const joined = await tx.get(fellow);
+      const live = all.docs.filter((device) => device.get('status') === 'live');
+      if (live.length >= MAX_DEVICES_PER_MEMBER) {
         throw new HttpsError(
           'failed-precondition',
           `This member already has ${MAX_DEVICES_PER_MEMBER} devices enrolled. Remove one before adding another.`,
@@ -68,6 +72,12 @@ export async function enrol(deps: Deps, caller: Caller | undefined, data: Data) 
         lastSeenAt: FieldValue.serverTimestamp(),
       });
       tx.create(event.ref, event.data);
+
+      // Who has joined Link; see fellows.ts. A member whose phones predate the
+      // record is entered too, but not welcomed: they joined long ago.
+      if (!joined.exists) {
+        tx.create(fellow, { memberId, joinedAt: FieldValue.serverTimestamp(), welcome: all.empty });
+      }
     });
   } catch (error) {
     await deps.auth.deleteUser(deviceId).catch(() => undefined);

@@ -7,6 +7,14 @@
         { "fieldPath": "memberId", "order": "ASCENDING" },
         { "fieldPath": "at", "order": "DESCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "fellows",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "welcome", "order": "ASCENDING" },
+        { "fieldPath": "joinedAt", "order": "DESCENDING" }
+      ]
     }
   ],
   "fieldOverrides": [

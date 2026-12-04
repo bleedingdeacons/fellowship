@@ -86,6 +86,14 @@ service cloud.firestore {
         && resource.data.memberId == request.auth.token.memberId;
     }
 
+    // Who has joined Link, so the others can welcome them. Only the Functions
+    // write it, at a member's first enrolment. Every live device reads it: an
+    // entry is a member id and a time, and the directory hands every member the
+    // ids already. Names stay in WordPress.
+    match /fellows/{memberId} {
+      allow get, list: if isLiveDevice();
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

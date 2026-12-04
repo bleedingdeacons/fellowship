@@ -223,6 +223,49 @@ describe('the record of device changes', () => {
   });
 });
 
+describe('who has joined Link', () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'fellows/8'), { memberId: 8, joinedAt: Timestamp.now(), welcome: true });
+      await setDoc(doc(context.firestore(), 'fellows/9'), { memberId: 9, joinedAt: Timestamp.now(), welcome: false });
+    });
+  });
+
+  /** The query Link's welcome cards make. */
+  const recent = (db: ReturnType<typeof as>) =>
+    getDocs(query(collection(db, 'fellows'), where('welcome', '==', true), orderBy('joinedAt', 'desc'), limit(20)));
+
+  test("any live device reads it, other members' entries included", async () => {
+    const db = as('d_dave', 7);
+
+    await assertSucceeds(getDoc(doc(db, 'fellows/8')));
+    await assertSucceeds(recent(db));
+  });
+
+  test.each([
+    ['a live device', () => as('d_dave', 7)],
+    ['the member it is about', () => as('d_sue', 8)],
+  ])('%s cannot change it', async (_who, client) => {
+    const db = client();
+
+    await assertFails(setDoc(doc(db, 'fellows/7'), { memberId: 7, joinedAt: Timestamp.now(), welcome: true }));
+    await assertFails(updateDoc(doc(db, 'fellows/8'), { welcome: false }));
+    await assertFails(deleteDoc(doc(db, 'fellows/8')));
+  });
+
+  test.each([
+    ['a revoked device', () => as('d_gone', 7)],
+    ['a device that has been taken over', () => as('d_moved', 7)],
+    ['a signed-in identity that is not a device', () => env.authenticatedContext('pw_7', { identity: 'password', memberId: 7, auth_time: NOW }).firestore()],
+    ['nobody signed in', () => env.unauthenticatedContext().firestore()],
+  ])('%s cannot read it', async (_who, client) => {
+    const db = client();
+
+    await assertFails(getDoc(doc(db, 'fellows/8')));
+    await assertFails(recent(db));
+  });
+});
+
 describe('messages and receipts', () => {
   test('a sender reads their own, and nobody else does', async () => {
     await assertSucceeds(getDoc(doc(as('d_sue', 8), 'messages/m1')));

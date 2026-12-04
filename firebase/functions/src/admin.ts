@@ -3,6 +3,7 @@ import { isAudienceKind, requireMemberIds } from './attestation';
 import { Deps } from './deps';
 import { bySite } from './deviceEvents';
 import { removeDevice, revokeDevice } from './devices';
+import { forgetFellow } from './fellows';
 import { Audience, deliver, reachOf, summary } from './messaging';
 
 /**
@@ -32,7 +33,8 @@ export async function adminRemove(deps: Deps, data: Data) {
 /**
  * Cuts off every device of a member nobody should be reaching any more.
  * `remove` is for erasure: their devices and inboxes go altogether, rather than
- * staying as a record. Their deviceEvents stay either way.
+ * staying as a record, and so does the record that they joined Link. Their
+ * deviceEvents stay either way.
  */
 export async function adminRevokeMember(deps: Deps, data: Data) {
   if (!Number.isInteger(data.memberId) || (data.memberId as number) <= 0) {
@@ -47,6 +49,10 @@ export async function adminRevokeMember(deps: Deps, data: Data) {
     } else if (device.get('status') === 'live') {
       await revokeDevice(deps, device.id, bySite('adminRevokeMember'));
     }
+  }
+
+  if (data.remove === true) {
+    await forgetFellow(deps, data.memberId as number);
   }
 
   return { devices: devices.size };
