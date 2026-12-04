@@ -13,6 +13,7 @@ import { googleCertificates, verifiedAttestations } from './attestation';
 import { KILL_SWITCH_ACCOUNT, REGION, RUNTIME_ACCOUNT, SITE_ACCOUNTS } from './config';
 import { Deps } from './deps';
 import * as devices from './devices';
+import { pushJoinNotice } from './fellows';
 import { BudgetAlert, checkReadiness, detachBilling, overBudget } from './killSwitch';
 import * as messaging from './messaging';
 
@@ -107,6 +108,16 @@ export const onDeviceEvent = onDocumentCreated(
     const entry = event.data?.data();
     if (entry !== undefined) {
       await pushDeviceNotice(deps(), event.params.eventId, entry);
+    }
+  },
+);
+
+export const onFellowJoined = onDocumentCreated(
+  { ...common, document: 'fellows/{memberId}' },
+  async (event) => {
+    const fellow = event.data?.data();
+    if (fellow !== undefined) {
+      await pushJoinNotice(deps(), fellow);
     }
   },
 );

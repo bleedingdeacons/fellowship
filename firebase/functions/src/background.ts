@@ -99,7 +99,7 @@ export async function pushDeviceNotice(
 }
 
 /** A data-only push, with a token FCM no longer knows cleared from the device. */
-async function pushTo(
+export async function pushTo(
   deps: Deps,
   device: DocumentReference,
   token: string,

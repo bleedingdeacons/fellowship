@@ -71,6 +71,23 @@ arrive, or a push token somebody cleared, still ends in the member seeing it. A
 member whose only phone it was has no other phone to tell; Fellowship's Devices
 screen shows it.
 
+## Who has joined Link
+
+A member's first phone is their joining. `enrol` writes `fellows/{memberId}` in the
+same transaction, holding `memberId`, `joinedAt` and `welcome`, so two sign-ins at
+once can't both be first. A second phone, a takeover or a new key isn't joining. A
+member whose phones were enrolled before this record began is entered at their next
+enrolment with `welcome: false`, so they aren't greeted as new. A member who comes
+back after every phone was revoked or removed already has an entry, so isn't either.
+
+`onFellowJoined` pushes `{ v, t: 'joined', m: <member id> }` to every live phone
+except the new member's own, data-only, so Link can show a card to welcome them
+(tap twice to write a welcome, swipe to clear it). There's no name in it: each phone
+names them from its own directory. Every live device may read `fellows`, and Link
+reads it at every sync, so a phone the push missed still shows the card. That lets
+any member see who joined and when, which the directory's member ids mostly said
+already. Erasure (`adminRevokeMember` with `remove`) deletes the entry.
+
 ## Running the tests
 
 They need Node 22 and Java 21. From this directory:
