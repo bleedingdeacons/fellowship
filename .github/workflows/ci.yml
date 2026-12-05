@@ -43,13 +43,13 @@ jobs:
     if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
 
-    # 8.4 is the declared floor and 8.5 the current release, so both are
-    # gated. Steps that write something shared are pinned to the floor leg
-    # below, or the two legs race each other over the same paths.
+    # 8.4 is the declared floor; 8.5 and 8.6, the releases above it, are
+    # gated too. Steps that write something shared are pinned to the floor leg
+    # below, or the legs race each other over the same paths.
     strategy:
       fail-fast: false
       matrix:
-        php: ['8.4', '8.5']
+        php: ['8.4', '8.5', '8.6']
 
     defaults:
       run:
@@ -89,7 +89,7 @@ jobs:
           path: sentinel
 
       - name: Setup PHP ${{ matrix.php }}
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        uses: shivammathur/setup-php@e8d43d139fbfbe401c32ef3a3a32e14075f20122 # main 2026-11-20, the first ref with PHP 8.6 stable (2.40.0 still treats it as nightly)
         with:
           php-version: ${{ matrix.php }}
           # zip: build.php assembles the release archive with ZipArchive.
@@ -493,10 +493,10 @@ jobs:
           ref: main
           path: sentinel
 
-      - name: Setup PHP 8.4
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+      - name: Setup PHP 8.6
+        uses: shivammathur/setup-php@e8d43d139fbfbe401c32ef3a3a32e14075f20122 # main 2026-11-20, the first ref with PHP 8.6 stable (2.40.0 still treats it as nightly)
         with:
-          php-version: '8.4'
+          php-version: '8.6'
           # zip: build.php assembles the release archive with ZipArchive.
           extensions: mbstring, intl, json, zip, openssl, zlib
           tools: composer:v2
