@@ -5,7 +5,7 @@
  * Description: Server side of the Link messaging app. Decides which Unity members may use Link, signs what each phone carries to Link's Firebase back end, and runs Link's password sign-in and admin screens. Requires Unity and Scrutiny.
  * Version: 1.23.1
  * Requires at least: 6.1
- * Requires PHP: 8.4
+ * Requires PHP: 8.6
  * Requires Plugins: unity, scrutiny
  * GitHub Plugin URI: https://github.com/bleedingdeacons/fellowship
  * GitHub Branch: main
