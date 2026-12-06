@@ -1,6 +1,6 @@
 # Dependabot configuration.
 #
-# Two ecosystems, and the same file Reach carries — this plugin is
+# Three ecosystems. The first two are the file Reach carries — this plugin is
 # deliberately shaped like Reach, and a second dialect of dependency
 # management would only mean two sets of habits.
 #
@@ -20,7 +20,7 @@
 # red gate rather than as drift. With the lock committed it arrives as a
 # real diff in a real PR that CI runs against, which is the whole point.
 #
-# Both ecosystems are grouped and monthly on purpose. Twenty repositories on
+# All three are grouped and monthly on purpose. Twenty repositories on
 # a weekly ungrouped schedule is a great deal of noise for one reviewer.
 #
 # Note: merging a Dependabot PR cuts a release like any other change — the
@@ -64,6 +64,25 @@ updates:
     # as a set, since CI runs them together anyway.
     groups:
       dependencies:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: "chore(deps)"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+
+  # The Cloud Functions. They are not in the plugin zip, so merge these with
+  # "[skip ci]" in the squash subject or each one cuts an empty plugin release.
+  # The running functions change only when deployed (firebase/README.md).
+  - package-ecosystem: "npm"
+    directory: "/firebase/functions"
+    schedule:
+      interval: "monthly"
+    cooldown:
+      default-days: 7
+    groups:
+      functions:
         patterns:
           - "*"
     commit-message:
