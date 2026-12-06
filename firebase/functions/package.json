@@ -11,15 +11,15 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "firebase-admin": "^14.5.0",
+    "firebase-admin": "^14.5.1",
     "firebase-functions": "^7.4.0",
-    "google-auth-library": "^11.3.3"
+    "google-auth-library": "^11.3.4"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^6.0.0",
-    "firebase": "^13.2.0",
+    "firebase": "^13.4.0",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   },
   "overrides": {
     "@firebase/firestore": {
