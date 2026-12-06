@@ -1,4 +1,5 @@
-import { createSign, generateKeyPairSync } from 'node:crypto';
+import { createSign, generateKeyPairSync, randomBytes } from 'node:crypto';
+import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { DecodedIdToken, getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -28,11 +29,20 @@ export async function resetEmulators(): Promise<void> {
   });
 }
 
-export function newPublicKey(): string {
-  const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+/** A phone's keys: what it registers, and how it signs. Only the length of the X-Wing one is looked at. */
+export function newPhone() {
+  const { publicKey, secretKey } = ml_dsa65.keygen();
 
-  return publicKey.export({ format: 'der', type: 'spki' }).toString('base64');
+  return {
+    keys: {
+      kemPublicKey: randomBytes(1216).toString('base64'),
+      signingPublicKey: Buffer.from(publicKey).toString('base64'),
+    },
+    sign: (statement: string) => Buffer.from(ml_dsa65.sign(Buffer.from(statement, 'utf8'), secretKey)).toString('base64'),
+  };
 }
+
+export type Phone = ReturnType<typeof newPhone>;
 
 /** Stands in for the site account's key, which only Fellowship and Google hold. */
 const signingKey = generateKeyPairSync('rsa', { modulusLength: 2048 });

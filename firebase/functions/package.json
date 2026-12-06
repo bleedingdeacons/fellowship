@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@noble/post-quantum": "^0.7.1",
     "firebase-admin": "^14.5.0",
     "firebase-functions": "^7.4.0",
     "google-auth-library": "^11.3.3"

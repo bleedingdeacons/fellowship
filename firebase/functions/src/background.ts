@@ -1,6 +1,6 @@
 import { DocumentReference, FieldValue, Timestamp } from 'firebase-admin/firestore';
 import * as logger from 'firebase-functions/logger';
-import { DEVICE_EVENT_RETENTION_DAYS } from './config';
+import { DEVICE_EVENT_RETENTION_DAYS, PUSH_ENVELOPE_MAX_LENGTH } from './config';
 import { Deps, nowSeconds } from './deps';
 
 /**
@@ -22,6 +22,9 @@ const SECONDS_IN_A_DAY = 86400;
  * else is inside the sealed payload. `s` is an opaque member id, which lets the
  * phone check the sealed sender against what the server recorded.
  *
+ * An envelope too big for a push is left out of it, and the phone reads it from its
+ * inbox by the id.
+ *
  * A failed push is logged and left. The entry is safe in the inbox and the phone
  * polls, so push is the fast path rather than the reliable one.
  */
@@ -29,7 +32,7 @@ export async function pushInboxEntry(
   deps: Deps,
   deviceId: string,
   messageId: string,
-  entry: { k: string; p: string; senderMemberId: number },
+  entry: { c: string; p: string; senderMemberId: number },
 ): Promise<void> {
   const device = deps.db.collection('devices').doc(deviceId);
   const token = (await device.get()).get('pushToken');
@@ -38,16 +41,17 @@ export async function pushInboxEntry(
     return;
   }
 
+  const { c, p } = entry;
+
   // Every value in an FCM data payload must be a string.
-  const envelope = {
+  const data = {
     v: '1',
     id: messageId,
     s: String(entry.senderMemberId),
-    k: entry.k,
-    p: entry.p,
+    ...(c.length + p.length <= PUSH_ENVELOPE_MAX_LENGTH ? { c, p } : {}),
   };
 
-  await pushTo(deps, device, token, envelope, 'A push failed; the phone will collect the message by polling');
+  await pushTo(deps, device, token, data, 'A push failed; the phone will collect the message by polling');
 }
 
 /** The changes that give somebody a key to the member's future messages. */

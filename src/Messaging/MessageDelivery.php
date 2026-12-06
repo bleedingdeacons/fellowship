@@ -24,15 +24,15 @@ interface MessageDelivery
      *
      * @param array<string, mixed> $audience
      *
-     * @return array{id: int, members: int, devices: list<array{deviceId: string, publicKey: string}>}
+     * @return array{id: int, members: int, devices: list<array{deviceId: string, kemPublicKey: string}>}
      *
      * @throws FirebaseUnavailable When it couldn't be asked, or refused.
      */
     public function resolve(array $audience): array;
 
     /**
-     * @param array<string, mixed>                              $audience
-     * @param list<array{deviceId: string, k: string, p: string}> $envelopes
+     * @param array<string, mixed>                                        $audience
+     * @param list<array{deviceId: string, v: int, c: string, p: string}> $envelopes
      *
      * @return int How many members it reached.
      *

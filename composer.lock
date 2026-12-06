@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "6535a943c3273d8190ed0fcff2828b8f",
+    "content-hash": "c10fc51d9d37c1b2b0bc2b73f4e6553c",
     "packages": [
         {
             "name": "bleedingdeacons/guardian",
@@ -90,6 +90,78 @@
                 "issues": "https://github.com/bleedingdeacons/guardian/issues"
             },
             "time": "2026-11-24T18:09:05+00:00"
+        },
+        {
+            "name": "bleedingdeacons/principle",
+            "version": "v1.0.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/bleedingdeacons/principle.git",
+                "reference": "392788a8a83cf1d3a344b6069d8fb649ace5e569"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/bleedingdeacons/principle/zipball/392788a8a83cf1d3a344b6069d8fb649ace5e569",
+                "reference": "392788a8a83cf1d3a344b6069d8fb649ace5e569",
+                "shasum": ""
+            },
+            "require": {
+                "ext-json": "*",
+                "ext-openssl": "*",
+                "ext-sodium": "*",
+                "ext-zlib": "*",
+                "php": ">=8.6"
+            },
+            "require-dev": {
+                "pestphp/pest": "^5.2",
+                "phpstan/phpstan": "^2.3",
+                "phpunit/phpunit": "^13.0",
+                "squizlabs/php_codesniffer": "^4.0"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "Principle\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "Principle\\Tests\\": "tests/"
+                }
+            },
+            "scripts": {
+                "test": [
+                    "pest"
+                ],
+                "phpcs": [
+                    "phpcs --standard=.phpcs.xml.dist"
+                ],
+                "phpcs:fix": [
+                    "phpcbf --standard=.phpcs.xml.dist"
+                ],
+                "phpstan": [
+                    "phpstan analyse --memory-limit=1G"
+                ],
+                "check": [
+                    "@phpcs",
+                    "@phpstan",
+                    "@test"
+                ]
+            },
+            "license": [
+                "MIT (Modified)"
+            ],
+            "authors": [
+                {
+                    "name": "The Bleeding Deacons"
+                }
+            ],
+            "description": "The post-quantum envelope Link, Monitor and Freedom use: X-Wing (ML-KEM-768 + X25519) with AES-256-GCM. A Composer library, not a WordPress plugin.",
+            "support": {
+                "source": "https://github.com/bleedingdeacons/principle/tree/v1.0.0",
+                "issues": "https://github.com/bleedingdeacons/principle/issues"
+            },
+            "time": "2026-12-06T21:39:37+00:00"
         }
     ],
     "packages-dev": [

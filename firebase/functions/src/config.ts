@@ -55,14 +55,24 @@ export const CLOCK_SKEW_SECONDS = 60;
  */
 export const TAKEOVER_SKEW_SECONDS = 5;
 
-/** FCM refuses a data message over 4KB, and an envelope has to fit in one. */
-export const ENVELOPE_MAX_LENGTH = 3900;
+/** The most an envelope may be, `c` and `p` together. */
+export const ENVELOPE_MAX_LENGTH = 64 * 1024;
+
+/**
+ * The most of one that goes in a push. A bigger one is left in the inbox for the
+ * phone to fetch. FCM and APNs both stop at 4KB, and on an iPhone that has to hold
+ * the JSON around it and what FCM adds too.
+ */
+export const PUSH_ENVELOPE_MAX_LENGTH = 3500;
 
 /** Firestore allows at most 30 values in an `in` query. */
 export const IN_QUERY_LIMIT = 30;
 
-export const PUBLIC_KEY_MIN_BITS = 2048;
-export const PUBLIC_KEY_MAX_LENGTH = 4096;
+/** X-Wing, which messages are sealed to, and ML-DSA-65, which a takeover is signed with. */
+export const KEM_PUBLIC_KEY_BYTES = 1216;
+export const SIGNING_PUBLIC_KEY_BYTES = 1952;
+export const SIGNATURE_BYTES = 3309;
+
 export const LABEL_MAX_LENGTH = 200;
 export const PUSH_TOKEN_MAX_LENGTH = 512;
 

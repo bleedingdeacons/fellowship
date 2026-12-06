@@ -55,7 +55,8 @@ beforeEach(async () => {
       memberId,
       status,
       tokensValidAfter,
-      publicKey: 'key',
+      kemPublicKey: 'key',
+      signingPublicKey: 'key',
       pushToken: 'push',
       keyFault: false,
     });
@@ -64,8 +65,8 @@ beforeEach(async () => {
     await setDoc(doc(db, 'devices/d_sue'), device(8, 'live'));
     await setDoc(doc(db, 'devices/d_gone'), device(7, 'revoked'));
     await setDoc(doc(db, 'devices/d_moved'), device(7, 'live', NOW));
-    await setDoc(doc(db, 'devices/d_dave/inbox/m1'), { k: 'k', p: 'p', senderMemberId: 8 });
-    await setDoc(doc(db, 'devices/d_gone/inbox/m1'), { k: 'k', p: 'p', senderMemberId: 8 });
+    await setDoc(doc(db, 'devices/d_dave/inbox/m1'), { v: 1, c: 'c', p: 'p', senderMemberId: 8 });
+    await setDoc(doc(db, 'devices/d_gone/inbox/m1'), { v: 1, c: 'c', p: 'p', senderMemberId: 8 });
     await setDoc(doc(db, 'messages/m1'), { senderMemberId: 8, recipientMemberIds: [7], receivedCount: 0, readCount: 0 });
     await setDoc(doc(db, 'config/messaging'), { retentionDays: 180 });
     await setDoc(doc(db, 'spentIdentities/s1'), { expireAt: NOW });
@@ -99,7 +100,7 @@ describe('a device', () => {
 
     await assertSucceeds(updateDoc(doc(db, 'devices/d_dave'), { pushToken: 'new', keyFault: true, lastSeenAt: NOW }));
 
-    for (const change of [{ status: 'revoked' }, { memberId: 8 }, { publicKey: 'other' }, { tokensValidAfter: 1 }]) {
+    for (const change of [{ status: 'revoked' }, { memberId: 8 }, { kemPublicKey: 'other' }, { signingPublicKey: 'other' }, { tokensValidAfter: 1 }]) {
       await assertFails(updateDoc(doc(db, 'devices/d_dave'), change));
     }
   });
@@ -107,7 +108,7 @@ describe('a device', () => {
   test('cannot write to its inbox, or create a device or a message', async () => {
     const db = as('d_dave', 7);
 
-    await assertFails(setDoc(doc(db, 'devices/d_dave/inbox/m2'), { k: 'k', p: 'p' }));
+    await assertFails(setDoc(doc(db, 'devices/d_dave/inbox/m2'), { v: 1, c: 'c', p: 'p' }));
     await assertFails(setDoc(doc(db, 'devices/d_new'), { memberId: 7, status: 'live' }));
     await assertFails(setDoc(doc(db, 'messages/m2'), { senderMemberId: 7 }));
   });

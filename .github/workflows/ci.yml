@@ -295,6 +295,35 @@ jobs:
           print('badge resolves: level', level)
           PY
 
+      - name: Give PHP X-Wing
+        # The runner's PHP has no sodium_crypto_kem_*, so from here on `php`,
+        # and everything Composer starts, runs in a container that does:
+        # Principle's, at v1.0.0. ci-local's image already has it, so this does
+        # nothing there.
+        env:
+          IMAGE_SOURCE: https://github.com/bleedingdeacons/principle.git#392788a8a83cf1d3a344b6069d8fb649ace5e569:.github/php
+        run: |
+          has_xwing() { php -r 'exit(function_exists("sodium_crypto_kem_enc") ? 0 : 1);'; }
+          if has_xwing; then
+            echo 'PHP already has it.'
+            exit 0
+          fi
+          docker build --quiet --tag php-xwing --build-arg "PHP_VERSION=${{ matrix.php }}" "$IMAGE_SOURCE"
+          bin="$RUNNER_TEMP/php-xwing"
+          mkdir "$bin"
+          cp "$(command -v composer)" "$bin/composer"
+          cat > "$bin/php" <<SH
+          #!/bin/sh
+          exec docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp --env CI=true \
+            --volume "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" --volume "$bin:$bin:ro" \
+            --workdir "\$PWD" php-xwing php "\$@"
+          SH
+          chmod +x "$bin/php"
+          echo "$bin" >> "$GITHUB_PATH"
+          PATH="$bin:$PATH"
+          php --version
+          has_xwing
+
       - name: PHPUnit
         # A gate. There was no test step here at all and no phpunit config, so
         # this plugin's 165 tests had never run in CI — which is how four

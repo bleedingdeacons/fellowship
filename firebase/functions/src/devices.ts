@@ -1,12 +1,14 @@
-import { constants, createPublicKey, randomBytes, verify } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
+import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { DocumentSnapshot, FieldValue } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import {
+  KEM_PUBLIC_KEY_BYTES,
   LABEL_MAX_LENGTH,
   MAX_DEVICES_PER_MEMBER,
-  PUBLIC_KEY_MAX_LENGTH,
-  PUBLIC_KEY_MIN_BITS,
   PUSH_TOKEN_MAX_LENGTH,
+  SIGNATURE_BYTES,
+  SIGNING_PUBLIC_KEY_BYTES,
   TAKEOVER_SKEW_SECONDS,
 } from './config';
 import { Caller, Deps, nowSeconds } from './deps';
@@ -31,7 +33,7 @@ type Data = Record<string, unknown>;
 export async function enrol(deps: Deps, caller: Caller | undefined, data: Data) {
   const memberId = await proveMember(deps, caller, data.attestation);
 
-  const publicKey = requirePublicKey(data.publicKey);
+  const keys = requirePublicKeys(data);
   const platform = requirePlatform(data.platform);
   const deviceId = `d_${randomBytes(16).toString('hex')}`;
 
@@ -62,7 +64,7 @@ export async function enrol(deps: Deps, caller: Caller | undefined, data: Data) 
       tx.create(devices.doc(deviceId), {
         memberId,
         platform,
-        publicKey,
+        ...keys,
         label: optionalString(data.label, LABEL_MAX_LENGTH),
         pushToken: optionalString(data.pushToken, PUSH_TOKEN_MAX_LENGTH),
         status: 'live',
@@ -93,7 +95,7 @@ export async function enrol(deps: Deps, caller: Caller | undefined, data: Data) 
 
 export async function replaceKey(deps: Deps, caller: Caller | undefined, data: Data) {
   const memberId = await proveMember(deps, caller, data.attestation);
-  const publicKey = requirePublicKey(data.publicKey);
+  const keys = requirePublicKeys(data);
   const device = await membersLiveDevice(deps, data.deviceId, memberId);
 
   const event = deviceEvent(deps, byMember('replaceKey', caller as Caller), {
@@ -103,7 +105,7 @@ export async function replaceKey(deps: Deps, caller: Caller | undefined, data: D
   });
 
   await deps.db.batch()
-    .update(device.ref, { publicKey, keyFault: false, lastSeenAt: FieldValue.serverTimestamp() })
+    .update(device.ref, { ...keys, keyFault: false, lastSeenAt: FieldValue.serverTimestamp() })
     .create(event.ref, event.data)
     .commit();
 
@@ -115,22 +117,16 @@ export async function replaceKey(deps: Deps, caller: Caller | undefined, data: D
 /**
  * Moves a device to the phone restoring a backup, and cuts the old phone off.
  *
- * The key has to match, so a backup from before a key replacement cannot take
- * the device back, and the device has to be live, so an admin's revoke stays
- * final. Link enrols as new when this refuses, with the same sign-in, because
+ * The new phone signs takeoverStatement() with the device's private key, which only
+ * the backup has. Replacing a device's keys replaces that one, so a backup from before
+ * it cannot take the device back. The device also has to be live, so an admin's revoke
+ * stays final. Link enrols as new when this refuses, with the same sign-in, because
  * an Apple or Google credential can't be presented twice. So the sign-in is only
  * spent once every check has passed.
- *
- * <b>The public key alone proves little</b>, because resolveAudience hands it to
- * every sender. So a phone may also sign takeoverStatement() with the private key,
- * in `keySignature`. Until every Link sends one, a takeover without it is still
- * accepted, and recorded with `keyProved: false`. A signature that doesn't verify is
- * refused as a key mismatch, which Link already answers by enrolling as new.
  */
 export async function takeOverDevice(deps: Deps, caller: Caller | undefined, data: Data) {
   const memberId = await identifyMember(deps, caller, data.attestation);
   const signIn = caller as Caller;
-  const publicKey = requirePublicKey(data.publicKey);
   const moved: Data = {};
 
   if (data.platform !== undefined) {
@@ -142,13 +138,10 @@ export async function takeOverDevice(deps: Deps, caller: Caller | undefined, dat
   }
 
   const device = await membersLiveDevice(deps, data.deviceId, memberId);
-  if (device.get('publicKey') !== publicKey) {
-    throw keyMismatch();
-  }
-
-  const keyProved = data.keySignature !== undefined;
-  if (keyProved && !signedWithKey(publicKey, takeoverStatement(device.id, signIn), data.keySignature)) {
-    throw keyMismatch();
+  if (!signedWithKey(device.get('signingPublicKey'), takeoverStatement(device.id, signIn), data.keySignature)) {
+    throw new HttpsError('failed-precondition', 'That backup is for an older key.', {
+      reason: 'fellowship_key_mismatch',
+    });
   }
 
   await spendSignIn(deps, caller);
@@ -158,7 +151,7 @@ export async function takeOverDevice(deps: Deps, caller: Caller | undefined, dat
     byMember('takeOver', signIn),
     { memberId, deviceId: device.id, platform: moved.platform ?? device.get('platform') },
     {
-      keyProved,
+      keyProved: true,
       previous: { platform: device.get('platform') ?? null, label: device.get('label') ?? null },
     },
   );
@@ -185,8 +178,8 @@ export async function takeOverDevice(deps: Deps, caller: Caller | undefined, dat
 /**
  * What a phone signs to take over a device. It is bound to this sign-in, which
  * works only once, so a signature can't be replayed and needs no nonce from here.
- * Link signs its UTF-8 bytes with RSA-PSS and SHA-256, with a salt the length of
- * the hash, and sends the signature base64-encoded.
+ * Link signs its UTF-8 bytes with ML-DSA-65, and sends the signature base64-encoded
+ * as `keySignature`.
  */
 export function takeoverStatement(deviceId: string, caller: Caller): string {
   return `takeover:${deviceId}:${caller.uid}:${Number(caller.token.auth_time)}`;
@@ -312,49 +305,35 @@ async function cutOffUser(deps: Deps, deviceId: string): Promise<void> {
 }
 
 /** Whether `signature` is the device's private key signing `statement`. */
-function signedWithKey(publicKey: string, statement: string, signature: unknown): boolean {
-  if (typeof signature !== 'string' || signature === '' || signature.length > PUBLIC_KEY_MAX_LENGTH) {
-    return false;
-  }
+function signedWithKey(publicKey: unknown, statement: string, signature: unknown): boolean {
+  const key = decoded(publicKey, SIGNING_PUBLIC_KEY_BYTES);
+  const signed = decoded(signature, SIGNATURE_BYTES);
 
-  try {
-    return verify(
-      'sha256',
-      Buffer.from(statement, 'utf8'),
-      {
-        key: createPublicKey({ key: Buffer.from(publicKey, 'base64'), format: 'der', type: 'spki' }),
-        padding: constants.RSA_PKCS1_PSS_PADDING,
-        saltLength: constants.RSA_PSS_SALTLEN_DIGEST,
-      },
-      Buffer.from(signature, 'base64'),
-    );
-  } catch {
-    return false;
-  }
+  return key !== null && signed !== null && ml_dsa65.verify(signed, Buffer.from(statement, 'utf8'), key);
 }
 
-function requirePublicKey(value: unknown): string {
-  const refused = new HttpsError('invalid-argument', 'That public key could not be read.', {
-    reason: 'fellowship_bad_public_key',
-  });
+/** Link's own format for both: base64 of the key, with nothing around it. */
+function requirePublicKeys(data: Data): { kemPublicKey: string; signingPublicKey: string } {
+  const { kemPublicKey, signingPublicKey } = data;
 
-  if (typeof value !== 'string' || value === '' || value.length > PUBLIC_KEY_MAX_LENGTH) {
-    throw refused;
+  if (decoded(kemPublicKey, KEM_PUBLIC_KEY_BYTES) === null || decoded(signingPublicKey, SIGNING_PUBLIC_KEY_BYTES) === null) {
+    throw new HttpsError('invalid-argument', 'That public key could not be read.', {
+      reason: 'fellowship_bad_public_key',
+    });
   }
 
-  const encoded = value.replace(/\s+/g, '');
+  return { kemPublicKey: kemPublicKey as string, signingPublicKey: signingPublicKey as string };
+}
 
-  try {
-    const key = createPublicKey({ key: Buffer.from(encoded, 'base64'), format: 'der', type: 'spki' });
-    const bits = key.asymmetricKeyDetails?.modulusLength ?? 0;
-    if (key.asymmetricKeyType !== 'rsa' || bits < PUBLIC_KEY_MIN_BITS) {
-      throw refused;
-    }
-  } catch {
-    throw refused;
+/** Exactly that many bytes from base64, or null. Buffer ignores what isn't base64, so it is encoded again to check. */
+function decoded(value: unknown, bytes: number): Buffer | null {
+  if (typeof value !== 'string' || value.length !== 4 * Math.ceil(bytes / 3)) {
+    return null;
   }
 
-  return encoded;
+  const buffer = Buffer.from(value, 'base64');
+
+  return buffer.length === bytes && buffer.toString('base64') === value ? buffer : null;
 }
 
 function requirePlatform(value: unknown): string {
@@ -371,12 +350,6 @@ function optionalString(value: unknown, maxLength: number): string | null {
 
 function noSuchDevice(): HttpsError {
   return new HttpsError('not-found', 'No such device.', { reason: 'fellowship_no_such_device' });
-}
-
-function keyMismatch(): HttpsError {
-  return new HttpsError('failed-precondition', 'That backup is for an older key.', {
-    reason: 'fellowship_key_mismatch',
-  });
 }
 
 function notSignedIn(): HttpsError {
