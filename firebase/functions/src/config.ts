@@ -11,7 +11,7 @@ export const RUNTIME_ACCOUNT = 'fellowship-functions@fellowship-510917.iam.gserv
  * The service account Fellowship holds, whose key is on the WordPress server.
  * Fellowship signs what a phone carries here with that key, and it is the only
  * caller allowed to invoke the admin functions. Beyond that it can only read
- * Firestore, so the key alone can't write there, send a push or manage sign-ins.
+ * Firestore and the Functions' log, so the key alone can't write there, send a push or manage sign-ins.
  */
 export const SITE_ACCOUNT = 'fellowship-site@fellowship-510917.iam.gserviceaccount.com';
 
@@ -48,6 +48,9 @@ export const SEND_WINDOW_SECONDS = 900;
 /** How long after a sign-in its token may still prove a member. */
 export const MAX_AUTH_AGE_SECONDS = 300;
 export const CLOCK_SKEW_SECONDS = 60;
+
+/** How long after its last use a sign-in that came to nothing is deleted. Long past being any use. */
+export const LEFTOVER_SIGN_IN_SECONDS = 86400;
 
 /**
  * A takeover cuts off tokens from before it, with a little room so the new

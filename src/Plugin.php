@@ -18,6 +18,7 @@ use Fellowship\Core\FellowshipServiceProvider;
 use Fellowship\Core\Schema;
 use Fellowship\Logger\HasLogger;
 use Fellowship\Messaging\MessageApi;
+use Fellowship\Sync\FunctionsLog;
 use Fellowship\Sync\MemberWatch;
 use Fellowship\Rest\DeviceAuthController;
 use Fellowship\Rest\DirectoryController;
@@ -132,6 +133,7 @@ final class Plugin
         }, 10, 3);
 
         $container->get(MemberWatch::class)->register();
+        $container->get(FunctionsLog::class)->register();
 
         if (is_admin()) {
             // Order matters: MessagesPage registers the top-level

@@ -235,4 +235,5 @@ register_deactivation_hook(__FILE__, function () {
     // handsets are left alone, for the reason the kill switch gives.
     wp_clear_scheduled_hook(\Fellowship\Plugin::PURGE_CRON_HOOK);
     wp_clear_scheduled_hook(\Fellowship\Sync\MemberWatch::CRON_HOOK);
+    wp_clear_scheduled_hook(\Fellowship\Sync\FunctionsLog::CRON_HOOK);
 });

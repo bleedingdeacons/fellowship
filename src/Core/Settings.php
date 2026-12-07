@@ -128,18 +128,25 @@ final class Settings implements CredentialStore
 
     public function setCommitteeSendFromApp(bool $enabled): void
     {
+        $this->writeFlag('app_committee_send', $enabled);
+    }
+
+    /**
+     * Whether the Cloud Functions' log is copied into Sentinel's, see
+     * {@see \Fellowship\Sync\FunctionsLog}.
+     *
+     * Off by default. Every site sharing the Firebase project could copy the same
+     * log, and each copy of an error can alert somebody.
+     */
+    public function copiesFunctionsLog(): bool
+    {
         $all = get_option(self::OPTION_PUBLIC, []);
-        if (!is_array($all)) {
-            $all = [];
-        }
+        return is_array($all) && !empty($all['copy_functions_log']);
+    }
 
-        if ($enabled) {
-            $all['app_committee_send'] = true;
-        } else {
-            unset($all['app_committee_send']);
-        }
-
-        update_option(self::OPTION_PUBLIC, $all, false);
+    public function setCopiesFunctionsLog(bool $enabled): void
+    {
+        $this->writeFlag('copy_functions_log', $enabled);
     }
 
     /**
@@ -200,6 +207,22 @@ final class Settings implements CredentialStore
             unset($all[$key]);
         } else {
             $all[$key] = $value;
+        }
+
+        update_option(self::OPTION_PUBLIC, $all, false);
+    }
+
+    private function writeFlag(string $key, bool $enabled): void
+    {
+        $all = get_option(self::OPTION_PUBLIC, []);
+        if (!is_array($all)) {
+            $all = [];
+        }
+
+        if ($enabled) {
+            $all[$key] = true;
+        } else {
+            unset($all[$key]);
         }
 
         update_option(self::OPTION_PUBLIC, $all, false);

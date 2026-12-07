@@ -9,6 +9,7 @@ use BleedingDeacons\WpMocks\Doubles\FakeWpHttp;
 use BleedingDeacons\WpMocks\WpState;
 use Fellowship\Auth\ProvenSignIn;
 use Fellowship\Auth\SignInTokens;
+use Fellowship\Auth\SignInRefusal;
 use Fellowship\Core\RateLimiter;
 use Fellowship\Core\Settings;
 use Fellowship\Devices\FirebaseDevices;
@@ -50,6 +51,7 @@ covers(
     AttestationController::class,
     AttestationSigner::class,
     SignInTokens::class,
+    SignInRefusal::class,
     ProvenSignIn::class,
     AudienceResolver::class,
     ResolvedAudience::class,
@@ -213,6 +215,81 @@ test('somebody who is not a member is told so, in the words the app knows', func
         'email_verified' => null,
     ]],
 ]);
+
+test('why a sign-in was refused is logged', function (array $claims, array $logged) {
+    attestController()->member(attestSignIn($claims));
+
+    expect(attestLogged())->toBe([['step' => 'attest'] + $logged]);
+})->with([
+    'too old' => [
+        ['auth_time' => time() - 600],
+        ['refusal' => 'fellowship_bad_id_token', 'reason' => 'sign_in_too_old'],
+    ],
+    'no sign-in time' => [
+        ['auth_time' => null],
+        ['refusal' => 'fellowship_bad_id_token', 'reason' => 'token_incomplete'],
+    ],
+    'no user' => [
+        ['sub' => ''],
+        ['refusal' => 'fellowship_bad_id_token', 'reason' => 'token_incomplete'],
+    ],
+    'unverified address' => [
+        ['email_verified' => false],
+        ['refusal' => 'fellowship_bad_id_token', 'reason' => 'address_not_verified'],
+    ],
+    'anonymous' => [
+        ['firebase' => ['sign_in_provider' => 'anonymous', 'identities' => []]],
+        ['refusal' => 'fellowship_bad_id_token', 'reason' => 'not_a_person'],
+    ],
+    'expired' => [
+        ['exp' => time() - 3600, 'iat' => time() - 7200],
+        ['refusal' => 'fellowship_bad_id_token', 'reason' => 'token_not_verified'],
+    ],
+    'not a member, with the address masked' => [
+        ['email' => 'stranger@example.org'],
+        ['refusal' => 'fellowship_not_a_member', 'reason' => 'no_such_member', 'flow' => 'address', 'address' => 's***@example.org'],
+    ],
+    'a member with no email' => [
+        [
+            'firebase'       => ['sign_in_provider' => 'custom', 'identities' => []],
+            'identity'       => 'password',
+            'memberId'       => 9,
+            'email'          => null,
+            'email_verified' => null,
+        ],
+        ['refusal' => 'fellowship_not_a_member', 'reason' => 'member_has_no_usable_email', 'flow' => 'password', 'memberId' => 9],
+    ],
+]);
+
+test('no token at all is logged as that', function () {
+    attestController()->member(new WP_REST_Request());
+
+    expect(attestLogged()[0]['reason'])->toBe('not_a_token');
+});
+
+test('a sign-in that is let in is not logged as refused', function () {
+    attestController()->member(attestSignIn());
+
+    expect(attestLogged())->toBe([]);
+});
+
+test('a site that cannot sign is logged as that', function () {
+    $this->accountJson['private_key'] = 'x';
+
+    $response = attestController()->member(attestSignIn());
+
+    expect($response->get_error_code())->toBe('fellowship_firebase_not_configured');
+    expect(attestLogged()[0]['reason'])->toBe('could_not_sign');
+});
+
+test('what stops a request being looked at is logged once, however often it comes', function () {
+    when('is_ssl')->justReturn(false);
+
+    attestController()->member(new WP_REST_Request());
+    attestController()->member(new WP_REST_Request());
+
+    expect(attestLogged())->toBe([['step' => 'attest', 'refusal' => 'fellowship_insecure_transport']]);
+});
 
 test('a sign-in may ask twice, since the Functions spend it, not this', function () {
     $token = attestIdToken();
@@ -469,6 +546,14 @@ function attestDeviceRequest(
     ], $claims)));
 
     return $request;
+}
+
+/** @return list<array<string, mixed>> What was logged about each refused sign-in. */
+function attestLogged(): array
+{
+    $logged = array_filter(WpState::$logs, static fn(array $log): bool => $log[2] === 'A sign-in was refused');
+
+    return array_column($logged, 3);
 }
 
 /** @param array<string, mixed>|null $fields */

@@ -1,6 +1,7 @@
+import type { UserRecord } from 'firebase-admin/auth';
 import { DocumentReference, FieldValue, Timestamp } from 'firebase-admin/firestore';
 import * as logger from 'firebase-functions/logger';
-import { DEVICE_EVENT_RETENTION_DAYS, PUSH_ENVELOPE_MAX_LENGTH } from './config';
+import { DEVICE_EVENT_RETENTION_DAYS, LEFTOVER_SIGN_IN_SECONDS, PUSH_ENVELOPE_MAX_LENGTH } from './config';
 import { Deps, nowSeconds } from './deps';
 
 /**
@@ -14,6 +15,9 @@ const UNREGISTERED_CODES = [
 ];
 
 const SECONDS_IN_A_DAY = 86400;
+
+/** The most users Firebase Auth lists or deletes at once. */
+const AUTH_BATCH = 1000;
 
 /**
  * Pushes an inbox entry to its device.
@@ -232,4 +236,45 @@ export async function sweep(deps: Deps): Promise<void> {
   }
 
   await writer.close();
+
+  await discardLeftoverSignIns(deps);
+}
+
+/**
+ * Deletes the Firebase users of sign-ins that came to nothing.
+ *
+ * Signing in makes the user, address and all, before anybody has asked whether it is
+ * a member's. Enrolling deletes it (see discardIdentity), but somebody refused, or
+ * who gave up, never gets that far.
+ */
+async function discardLeftoverSignIns(deps: Deps): Promise<void> {
+  const cutoff = deps.now() - LEFTOVER_SIGN_IN_SECONDS * 1000;
+  const leftover: string[] = [];
+  let page: string | undefined;
+
+  do {
+    const { users, pageToken } = await deps.auth.listUsers(AUTH_BATCH, page);
+    leftover.push(...users.filter((user) => !isDevice(user) && lastSignedIn(user) < cutoff).map((user) => user.uid));
+    page = pageToken;
+  } while (page);
+
+  for (let from = 0; from < leftover.length; from += AUTH_BATCH) {
+    const { successCount, failureCount } = await deps.auth.deleteUsers(leftover.slice(from, from + AUTH_BATCH));
+
+    logger.info('Deleted sign-ins that came to nothing', { deleted: successCount });
+    if (failureCount > 0) {
+      logger.error('Could not delete sign-ins that came to nothing', { left: failureCount });
+    }
+  }
+}
+
+/** Both tests, because deleting a device's user by mistake signs the phone out. */
+function isDevice(user: UserRecord): boolean {
+  return user.customClaims?.kind === 'device' || user.uid.startsWith('d_');
+}
+
+function lastSignedIn(user: UserRecord): number {
+  const { creationTime, lastSignInTime } = user.metadata;
+
+  return Math.max(Date.parse(creationTime), lastSignInTime ? Date.parse(lastSignInTime) : 0);
 }

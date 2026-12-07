@@ -15,6 +15,7 @@ use Fellowship\Auth\PasswordAuthenticator;
 use Fellowship\Auth\PasswordResetResult;
 use Fellowship\Auth\StateStore;
 use Fellowship\Auth\VerifiedIdentity;
+use Fellowship\Core\MaskedAddress;
 use Fellowship\Core\RateLimiter;
 use Fellowship\Devices\MemberGate;
 use Fellowship\Logger\HasLogger;
@@ -356,34 +357,14 @@ final class DeviceAuthController
         return $this->redirectTo($redirect, ['error' => $refusal]);
     }
 
-    /**
-     * The address goes in masked: enough for an administrator to see
-     * which account was offered — most often a Google address other than
-     * the one the intergroup holds — without the log becoming a list of
-     * who tried.
-     *
-     * @param array<string, string|int> $context
-     */
+    /** @param array<string, string|int> $context */
     private static function logRefusal(array $context): void
     {
         if (isset($context['address'])) {
-            $context['address'] = self::maskAddress((string) $context['address']);
+            $context['address'] = MaskedAddress::of((string) $context['address']);
         }
 
         self::logWarning('A sign-in was refused', array_filter($context, static fn($value): bool => $value !== ''));
-    }
-
-    /** `member@example.org` becomes `m***@example.org`. */
-    private static function maskAddress(string $address): string
-    {
-        $address = trim($address);
-        $at      = strrpos($address, '@');
-
-        if ($address === '' || $at === false || $at === 0) {
-            return $address === '' ? '' : '***';
-        }
-
-        return mb_substr($address, 0, 1) . '***' . substr($address, $at);
     }
 
     /** @param array<string, string> $params */

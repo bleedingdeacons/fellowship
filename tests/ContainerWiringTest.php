@@ -105,6 +105,8 @@ test('every service can be built', function (string $service) {
     [\Fellowship\Devices\FirebaseDevices::class],
     [\Fellowship\Sync\RetentionSync::class],
     [\Fellowship\Sync\MemberWatch::class],
+    [\Fellowship\Firebase\CloudLogging::class],
+    [\Fellowship\Sync\FunctionsLog::class],
 ]);
 
 test('an audience\'s own Google client reaches Google as that client', function () {

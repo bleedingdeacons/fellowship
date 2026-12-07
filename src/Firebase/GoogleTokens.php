@@ -27,6 +27,7 @@ final class GoogleTokens
     use HasLogger;
 
     public const DATASTORE_SCOPE = 'https://www.googleapis.com/auth/datastore';
+    public const LOGGING_SCOPE = 'https://www.googleapis.com/auth/logging.read';
 
     private const TRANSIENT_PREFIX = 'fellowship_google_token_';
 

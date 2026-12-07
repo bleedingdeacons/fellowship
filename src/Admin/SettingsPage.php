@@ -11,6 +11,7 @@ if (!defined('ABSPATH')) {
 use Fellowship\Core\Settings;
 use Fellowship\Push\ServiceAccount;
 use Fellowship\Rest\DeviceAuthController;
+use Fellowship\Sync\FunctionsLog;
 use Fellowship\Sync\RetentionSync;
 use Guardian\Admin\ProviderCredentialsSection;
 use Guardian\Admin\ProviderField;
@@ -18,8 +19,7 @@ use Guardian\Admin\ProviderField;
 use function rest_url;
 
 /**
- * OAuth credentials, the Firebase service account, and the two policy
- * switches.
+ * OAuth credentials, Firebase, and the two policy switches.
  *
  * <b>Secrets are write-only from here.</b> A stored client secret or
  * service account is shown as "configured" and never rendered back into
@@ -39,6 +39,7 @@ final class SettingsPage
     public function __construct(
         private readonly Settings $settings,
         private readonly ?RetentionSync $retention = null,
+        private readonly ?FunctionsLog $functionsLog = null,
     ) {
     }
 
@@ -90,6 +91,15 @@ final class SettingsPage
             . esc_html__('Clear the stored service account', 'fellowship') . '</label>';
         echo '<p class="description">'
             . esc_html__('Without it Link cannot sign in or send: the site signs what each phone carries to Firebase with this account.', 'fellowship')
+            . '</p>';
+        echo '</td></tr>';
+
+        echo '<tr><th scope="row">' . esc_html__('Cloud Functions log', 'fellowship') . '</th><td>';
+        echo '<label><input type="checkbox" name="copy_functions_log" value="1"'
+            . checked($this->settings->copiesFunctionsLog(), true, false) . '> '
+            . esc_html__('Copy it into the Sentinel log', 'fellowship') . '</label>';
+        echo '<p class="description">'
+            . esc_html__('Every five minutes. If several sites share this Firebase project, turn it on for only one of them.', 'fellowship')
             . '</p>';
         echo '</td></tr>';
         echo '</tbody></table>';
@@ -188,10 +198,12 @@ final class SettingsPage
         }
 
         $this->settings->setCommitteeSendFromApp(!empty($_POST['app_committee_send']));
+        $this->settings->setCopiesFunctionsLog(!empty($_POST['copy_functions_log']));
         $this->settings->setRetentionDays((int) ($_POST['retention_days'] ?? Settings::DEFAULT_RETENTION_DAYS));
 
         // After the service account above, so a new one is used straight away.
         $this->retention?->push();
+        $this->functionsLog?->schedule();
 
         return 'saved';
     }
