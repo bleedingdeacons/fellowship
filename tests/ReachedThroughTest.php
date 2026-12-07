@@ -13,7 +13,6 @@ use Fellowship\Messaging\Message;
 use Fellowship\Messaging\MessageApi;
 use Fellowship\Messaging\MessageDelivery;
 use Fellowship\Messaging\RecipientResolver;
-use Fellowship\Crypto\MessageSealer;
 use Fellowship\Tests\Support\InMemoryMessageLog;
 use Fellowship\Tests\Support\RecordingDelivery;
 use Fellowship\Tests\Support\RecordingWpdb;
@@ -174,7 +173,6 @@ test('a fault while sending is an error rather than a fatal', function () {
                 return 0;
             }
         },
-        new MessageSealer(),
         new RecipientResolver($members, new InMemoryCommitteeRepository(), new MemberGate($members)),
         new SpyAuditLogger(),
     );
@@ -288,12 +286,8 @@ test('a message with no date shows nothing rather than the epoch', function () {
 function reachedThroughSentSender(): string
 {
     $envelope = test()->delivery->delivered[0]['envelopes'][0];
-    $contentKey = '';
-    openssl_private_decrypt((string) base64_decode($envelope['k'], true), $contentKey, RecordingDelivery::privateKey(), OPENSSL_PKCS1_OAEP_PADDING);
-    $sealed = (string) base64_decode($envelope['p'], true);
-    $plain = openssl_decrypt(substr($sealed, 28), 'aes-256-gcm', $contentKey, OPENSSL_RAW_DATA, substr($sealed, 0, 12), substr($sealed, 12, 16));
 
-    return (string) (json_decode((string) gzdecode((string) $plain), true)['sender'] ?? '');
+    return (string) (RecordingDelivery::open($envelope)['sender'] ?? '');
 }
 
 function renderLog(): string
@@ -307,7 +301,6 @@ function reachedThroughApi(): MessageApi
 
     return new MessageApi(
         test()->delivery,
-        new MessageSealer(),
         new RecipientResolver($members, new InMemoryCommitteeRepository(), new MemberGate($members)),
         test()->audit,
     );

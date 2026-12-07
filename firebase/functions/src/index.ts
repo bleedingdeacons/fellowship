@@ -94,7 +94,7 @@ export const onInboxEntry = onDocumentCreated(
     const entry = event.data?.data();
     if (entry !== undefined) {
       await pushInboxEntry(deps(), event.params.deviceId, event.params.messageId, {
-        k: entry.k,
+        c: entry.c,
         p: entry.p,
         senderMemberId: entry.senderMemberId,
       });

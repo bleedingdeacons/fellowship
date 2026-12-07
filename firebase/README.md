@@ -15,7 +15,8 @@ They never call the site: its host challenges Google Cloud's shared addresses.
 
 **Messages are end-to-end encrypted.** A phone asks who a message reaches, seals
 one envelope per device, and hands them back. The server addresses the message
-and never sees it.
+and never sees it. The envelope and both of a device's keys are post-quantum:
+X-Wing for messages, ML-DSA-65 for the signature that takes a device over.
 
 | Google holds | Google doesn't hold |
 | --- | --- |
@@ -52,9 +53,9 @@ entry to `deviceEvents`, in the same write as the change. An entry holds the mem
 and device ids, what happened (`kind`), when (`at`), who did it (`actor`: `member`,
 `device` or `site`), and the sign-in that proved it (`signInProvider`: `google.com`,
 `apple.com`, or `custom` for a Unity password or a device). A takeover also holds
-the platform and label the device had before it moved, and `keyProved`, whether the
-new phone signed with the device's private key (see `takeoverStatement` in
-`src/devices.ts`). There are no addresses or names.
+the platform and label the device had before it moved, and `keyProved`, which is
+always true: the new phone has to sign with the device's private key (see
+`takeoverStatement` in `src/devices.ts`). There are no addresses or names.
 
 **The site can't change it.** Its account only reads Firestore, no client may write
 an entry, and no admin function deletes one, so erasing a member keeps their

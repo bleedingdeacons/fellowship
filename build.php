@@ -89,7 +89,7 @@ class PluginBuilder
 
         // Working vendor/ holds dev test tooling. Production excludes it
         // wholesale and ships a freshly staged --no-dev vendor/ instead
-        // (see stageProductionVendor()), which carries the Guardian library.
+        // (see stageProductionVendor()), which carries the Guardian and Principle libraries.
             'vendor',
 
             // Dev artefacts that must never ship
@@ -297,7 +297,7 @@ class PluginBuilder
 
         // Dev builds ship the working vendor/ as-is, so make sure it exists.
         // Production builds ignore the working vendor/ entirely and stage a
-        // clean --no-dev copy (with Guardian) just before zipping.
+        // clean --no-dev copy (with Guardian and Principle) just before zipping.
         $vendorDir = $this->pluginDir . DIRECTORY_SEPARATOR . 'vendor';
         if ($type === 'dev' && !is_dir($vendorDir)) {
             $this->log("vendor/ not found. Running 'composer install' for dev build...");

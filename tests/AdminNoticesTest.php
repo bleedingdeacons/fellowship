@@ -15,7 +15,6 @@ use Fellowship\Auth\PasswordAuthenticator;
 use Fellowship\Auth\PasswordPolicy;
 use Fellowship\Auth\PasswordResetMailer;
 use Fellowship\Core\Settings;
-use Fellowship\Crypto\MessageSealer;
 use Fellowship\Devices\MemberGate;
 use Fellowship\Directory\DirectoryPresenter;
 use Fellowship\Messaging\MessageApi;
@@ -228,7 +227,6 @@ function adminNoticesApi(): MessageApi
 {
     return new MessageApi(
         new RecordingDelivery(),
-        new MessageSealer(),
         new RecipientResolver(test()->members, new InMemoryCommitteeRepository(), new MemberGate(test()->members)),
         test()->audit,
     );

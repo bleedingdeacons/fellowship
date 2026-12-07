@@ -43,7 +43,6 @@ use Guardian\Providers\FacebookProvider;
 use Guardian\Providers\GoogleProvider;
 use Guardian\Providers\MicrosoftProvider;
 use Guardian\Providers\OAuthProvider;
-use Fellowship\Crypto\MessageSealer;
 use Fellowship\Devices\MemberGate;
 use Fellowship\Cli\DirectoryCli;
 use Fellowship\Directory\DirectoryPresenter;
@@ -121,7 +120,6 @@ final class FellowshipServiceProvider
         // ── Core ──
         $container->register(Settings::class, fn() => new Settings());
         $container->register(RateLimiter::class, fn() => new RateLimiter());
-        $container->register(MessageSealer::class, fn() => new MessageSealer());
 
         // ── Identity ──
         $container->register(MemberGate::class, fn(ContainerInterface $c) => new MemberGate(
@@ -181,7 +179,6 @@ final class FellowshipServiceProvider
 
         $container->register(MessageApi::class, fn(ContainerInterface $c) => new MessageApi(
             $c->get(AdminFunctions::class),
-            $c->get(MessageSealer::class),
             $c->get(RecipientResolver::class),
             $c->get(AuditLogger::class),
         ));

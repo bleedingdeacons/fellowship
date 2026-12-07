@@ -100,8 +100,10 @@ final class AdminFunctions implements MessageDelivery
 
         $devices = [];
         foreach (is_array($answer['devices'] ?? null) ? $answer['devices'] : [] as $device) {
-            if (is_array($device) && is_string($device['deviceId'] ?? null) && is_string($device['publicKey'] ?? null)) {
-                $devices[] = ['deviceId' => $device['deviceId'], 'publicKey' => $device['publicKey']];
+            if (is_array($device) && is_string($device['deviceId'] ?? null)) {
+                // A device with no key is kept: it has to stop the send, not be missed by it.
+                $key = $device['kemPublicKey'] ?? null;
+                $devices[] = ['deviceId' => $device['deviceId'], 'kemPublicKey' => is_string($key) ? $key : ''];
             }
         }
 

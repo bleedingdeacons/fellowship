@@ -8,10 +8,14 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-use Fellowship\Crypto\MessageSealer;
 use Fellowship\Firebase\FirebaseUnavailable;
 use Fellowship\Logger\HasLogger;
+use Principle\EnvelopeSealer;
+use Principle\Purpose;
+use Principle\SealingException;
+use Principle\XWingPublicKey;
 use Scrutiny\Audit\Interfaces\AuditLogger;
+use SodiumException;
 use Throwable;
 use Unity\Members\Interfaces\Member;
 use WP_Error;
@@ -70,9 +74,9 @@ final class MessageApi
 
     public function __construct(
         private readonly MessageDelivery $delivery,
-        private readonly MessageSealer $sealer,
         private readonly RecipientResolver $resolver,
         private readonly AuditLogger $auditLogger,
+        private readonly EnvelopeSealer $sealer = new EnvelopeSealer(),
     ) {
     }
 
@@ -202,9 +206,9 @@ final class MessageApi
      * <b>All or nothing.</b> The far side refuses a set that leaves a device out, so a
      * key that can't be used stops the send rather than quietly missing somebody.
      *
-     * @param list<array{deviceId: string, publicKey: string}> $devices
+     * @param list<array{deviceId: string, kemPublicKey: string}> $devices
      *
-     * @return list<array{deviceId: string, k: string, p: string}>
+     * @return list<array{deviceId: string, v: int, c: string, p: string}>
      *
      * @throws FirebaseUnavailable When a device can't be sealed to.
      */
@@ -223,8 +227,12 @@ final class MessageApi
 
         $envelopes = [];
         foreach ($devices as $device) {
-            $sealed = $this->sealer->seal($payload, $device['publicKey']);
+            $sealed = $this->seal($payload, $device['kemPublicKey']);
             if ($sealed === null) {
+                self::logWarning('A message was not sent: a device has a key that cannot be sealed to', [
+                    'device' => $device['deviceId'],
+                ]);
+
                 throw new FirebaseUnavailable(
                     'A device key could not be used.',
                     'fellowship_unusable_key',
@@ -232,10 +240,37 @@ final class MessageApi
                 );
             }
 
-            $envelopes[] = ['deviceId' => $device['deviceId'], 'k' => $sealed['k'], 'p' => $sealed['p']];
+            $envelopes[] = ['deviceId' => $device['deviceId']] + $sealed;
         }
 
         return $envelopes;
+    }
+
+    /**
+     * @param array<string, string|int> $payload
+     *
+     * @return array{v: int, c: string, p: string}|null Null when it is the key's fault.
+     *
+     * @throws SealingException When it is this server's or the message's.
+     */
+    private function seal(array $payload, string $publicKey): ?array
+    {
+        $key = XWingPublicKey::tryParse($publicKey);
+        if ($key === null) {
+            return null;
+        }
+
+        try {
+            return $this->sealer->seal($payload, $key, Purpose::LINK_MESSAGE);
+        } catch (SealingException $e) {
+            // libsodium refusing the key is the one failure a device can cause.
+            // Blaming it for any other would have an admin revoke a good phone.
+            if ($e->getPrevious() instanceof SodiumException) {
+                return null;
+            }
+
+            throw $e;
+        }
     }
 
     /**

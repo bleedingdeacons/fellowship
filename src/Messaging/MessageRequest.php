@@ -13,15 +13,8 @@ use WP_Error;
 /**
  * A request to send, validated and capped before anything is stored.
  *
- * <b>The caps are not tidiness.</b> They are what makes the sealed
- * payload a known size, and the sealed payload has to fit inside FCM's
- * 4KB data-message limit alongside a 344-character wrapped key. Without a
- * ceiling on the body, the largest messages the API accepts would be
- * accepted and then silently fail to push. See
- * {@see \Fellowship\Crypto\MessageSealer} for the measurement.
- *
- * Raising {@see BODY_MAX} means re-measuring against incompressible
- * text, not against prose.
+ * A sealed message too big for a push is fetched from Firestore instead, so
+ * the caps are a sensible length for a message rather than a technical limit.
  *
  * <b>Markup is stripped rather than escaped.</b> The app renders message
  * text as text; there is no HTML surface to escape into and storing
@@ -254,11 +247,9 @@ final class MessageRequest
     /**
      * Trim, strip markup, collapse control characters and cap.
      *
-     * The cap is applied last and by bytes rather than characters,
-     * because bytes are what FCM counts. `mb_strimwidth` would cut on a
-     * character boundary but leave the byte length unknown; substr on a
-     * UTF-8 string can split a multi-byte sequence, so the result is
-     * trimmed back to a valid boundary afterwards.
+     * The cap is applied last and by bytes rather than characters.
+     * substr on a UTF-8 string can split a multi-byte sequence, so the
+     * result is trimmed back to a valid boundary afterwards.
      */
     private static function text(mixed $value, int $maxBytes): string
     {

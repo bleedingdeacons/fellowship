@@ -30,7 +30,7 @@ for GDPR audit logging.
 A member installs Link and signs in: with Google or Apple through Firebase
 Auth, or with a Unity password through `/auth/identity/password`, which
 answers a Firebase custom token. The phone then asks `/attest/member` for a
-statement that this sign-in is a member, generates a keypair in its platform
+statement that this sign-in is a member, generates its keys in its platform
 keystore, and enrols with the `enrol` Function, sending the statement and the
 public half. The private half never leaves the device.
 
@@ -62,29 +62,24 @@ supplies the table.
 
 ### How a message is sealed
 
-RSA-2048 with OAEP encrypts 214 bytes, so the scheme is hybrid:
+With [Principle](https://github.com/bleedingdeacons/principle), the envelope
+Link, Monitor and Freedom share. It is post-quantum: a message recorded today
+can't be opened by a quantum computer later.
 
-1. A fresh 32-byte content key per message per device.
-2. The payload JSON is gzipped, then sealed with AES-256-GCM under that
-   key. Envelope: 12-byte nonce, 16-byte tag, ciphertext, base64. Field `p`.
-3. The content key is encrypted to the device's public key with RSA-OAEP,
-   base64. Field `k`.
+1. X-Wing (ML-KEM-768 with X25519) makes a fresh shared secret for each device
+   and each message, using the device's public key. Field `c`.
+2. The payload JSON is gzipped, then sealed with AES-256-GCM under a key made
+   from that secret. Field `p`.
 
-**OAEP uses SHA-1, deliberately.** PHP's `openssl_public_encrypt()` with
-`OPENSSL_PKCS1_OAEP_PADDING` uses SHA-1 for the OAEP hash and MGF1, and Link
-matches it with `RSAEncryptionPadding.OaepSHA1`. SHA-1's collision weakness
-is a signature problem; OAEP relies on preimage resistance, which is intact.
+Everything is inside the envelope: subject, body, sender, id. An envelope too
+big for a push is left in Firestore for the phone to fetch.
 
-The gzip is load-bearing. FCM caps a data message at 4KB and the wrapped key
-alone is 344 base64 characters of it. `MessageRequest`'s caps keep the worst
-case a known size, and `MessageSealerTest` will tell you if a new field breaks
-it. Everything is inside the envelope: subject, body, sender, id.
+Principle holds both the PHP that seals here and the C# that opens it on the
+phone, with test vectors both have to pass. Fellowship ships it in its own
+`vendor/`, and Freedom uses that copy, so **the two move to a new Principle
+major together**.
 
-The format is written out twice on purpose, and **each side's test does the
-other side's job**. `MessageSealerTest` here opens what the sealer produces
-the way the app does; Link's `MessagePayloadCipherTests` opens what a C#
-transcription of this sealer produces. Drift on either side turns the other
-side's test red.
+Sealing needs PHP's sodium extension built against libsodium 1.0.22 or later.
 
 ## Identity, and what the app never learns
 
@@ -263,7 +258,7 @@ them changes a second plugin:
 - `BringsOwnClient` and `ProviderClient`, through which an audience signs
   its people in with its own OAuth client (see below)
 - `MemberGate`
-- `MessageSealer` and `DevicePublicKey`, whose envelope Freedom reuses
+- the Principle library in `vendor/`, which Freedom seals with
 - `RateLimiter`
 
 `IdentityBroker`'s constructor also takes Guardian's `ProviderRegistry`, which

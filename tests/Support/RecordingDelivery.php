@@ -6,6 +6,8 @@ namespace Fellowship\Tests\Support;
 
 use Fellowship\Firebase\FirebaseUnavailable;
 use Fellowship\Messaging\MessageDelivery;
+use Principle\Purpose;
+use Principle\Testing\TestDevice;
 
 /**
  * The far side of a send, as far as WordPress can tell.
@@ -15,13 +17,13 @@ use Fellowship\Messaging\MessageDelivery;
  */
 final class RecordingDelivery implements MessageDelivery
 {
-    /** @var list<array{deviceId: string, publicKey: string}> */
+    /** @var list<array{deviceId: string, kemPublicKey: string}> */
     public array $devices = [];
 
     /** @var list<array<string, mixed>> */
     public array $resolved = [];
 
-    /** @var list<array{audience: array<string, mixed>, id: int, envelopes: list<array{deviceId: string, k: string, p: string}>}> */
+    /** @var list<array{audience: array<string, mixed>, id: int, envelopes: list<array{deviceId: string, v: int, c: string, p: string}>}> */
     public array $delivered = [];
 
     /** @var list<FirebaseUnavailable> Thrown in turn by {@see deliver()}. */
@@ -31,9 +33,9 @@ final class RecordingDelivery implements MessageDelivery
 
     public int $nextId = 1837075327412518;
 
-    public function __construct(?string $publicKey = null)
+    public function __construct()
     {
-        $this->devices = [['deviceId' => 'd_sue', 'publicKey' => $publicKey ?? self::publicKey()]];
+        $this->devices = [['deviceId' => 'd_sue', 'kemPublicKey' => self::publicKey()]];
     }
 
     public function resolve(array $audience): array
@@ -70,13 +72,29 @@ final class RecordingDelivery implements MessageDelivery
     /** A real key, as a handset presents it. */
     public static function publicKey(): string
     {
-        $details = openssl_pkey_get_details(openssl_pkey_get_private(self::privateKey()));
-
-        return is_array($details)
-            ? (preg_replace('/\s+|-----[^-]*-----/', '', (string) $details['key']) ?? '')
-            : '';
+        return self::device()->publicKey()->toBase64();
     }
 
+    /**
+     * Open an envelope as the handset holding {@see publicKey()} would.
+     *
+     * @param array<string, mixed> $envelope
+     *
+     * @return array<string, mixed>
+     */
+    public static function open(array $envelope): array
+    {
+        return (array) json_decode((string) self::device()->open($envelope, Purpose::LINK_MESSAGE), true);
+    }
+
+    private static function device(): TestDevice
+    {
+        static $device = null;
+
+        return $device ??= TestDevice::generate();
+    }
+
+    /** A service account's, in PEM. */
     public static function privateKey(): string
     {
         static $pem = null;

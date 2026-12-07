@@ -15,7 +15,7 @@ Fellowship is the WordPress half of a messaging system. The other half is **Link
 
 The member list stays in WordPress. A member signs in to Link with Google, Apple or a password, and Fellowship signs a short statement that this sign-in is a member; the phone carries it to Firebase to enrol. When a member sends, Fellowship signs which members the message reaches.
 
-Messages are end-to-end encrypted. Each is sealed on the sending phone to each recipient device's public key: a fresh AES-256 content key per message, the body sealed under it with AES-256-GCM over gzip, the content key wrapped to the device with RSA-OAEP. Neither Fellowship nor Firebase holds a private key, so neither can read a message. What lands in the notification tray is "New message" and nothing else.
+Messages are end-to-end encrypted. Each is sealed on the sending phone to each recipient device's public key with post-quantum encryption (X-Wing and AES-256-GCM). Neither Fellowship nor Firebase holds a private key, so neither can read a message. What lands in the notification tray is "New message" and nothing else.
 
 Messages can be addressed to named members, a committee or the GSRs, from the app or from the WordPress admin. Committees come from Unity and include their sub-committees. Every admin send and every directory read is audit-logged through Scrutiny.
 

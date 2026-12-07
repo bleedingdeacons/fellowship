@@ -3,7 +3,7 @@ import { adminRemove, adminRevoke, adminRevokeMember } from '../src/admin';
 import type { Caller, Deps } from '../src/deps';
 import * as devices from '../src/devices';
 import { pushJoinNotice } from '../src/fellows';
-import { db, fake, newPublicKey, resetEmulators, unityCaller, withMember } from './support';
+import { db, fake, newPhone, resetEmulators, unityCaller, withMember } from './support';
 
 beforeEach(resetEmulators);
 
@@ -14,7 +14,7 @@ const enrol = (deps: Deps, caller: Caller | undefined, data: Data) =>
 
 /** A phone for `memberId`, enrolled with its own push token, and its id. */
 async function phone(deps: Deps, memberId: number, pushToken?: string): Promise<string> {
-  const { deviceId } = await enrol(deps, await unityCaller(memberId), { publicKey: newPublicKey(), platform: 'android', pushToken });
+  const { deviceId } = await enrol(deps, await unityCaller(memberId), { ...newPhone().keys, platform: 'android', pushToken });
 
   return deviceId;
 }

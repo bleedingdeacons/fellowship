@@ -13,7 +13,7 @@ import {
   deviceCaller,
   fake,
   googleCaller,
-  newPublicKey,
+  newPhone,
   unityCaller,
   reasonOf,
   resetEmulators,
@@ -35,7 +35,7 @@ const sendMessage = (deps: Deps, caller: Caller | undefined, data: Data) =>
 async function deviceFor(deps: Deps, memberId: number, pushToken?: string): Promise<string> {
   const caller = await unityCaller(memberId);
   const { deviceId } = await enrol(deps, caller, withMember(deps, caller, {
-    publicKey: newPublicKey(),
+    ...newPhone().keys,
     platform: 'android',
     pushToken,
   }));
@@ -43,7 +43,7 @@ async function deviceFor(deps: Deps, memberId: number, pushToken?: string): Prom
   return deviceId;
 }
 
-const envelope = (deviceId: string) => ({ deviceId, k: 'wrapped-key', p: 'sealed-payload' });
+const envelope = (deviceId: string) => ({ deviceId, v: 1, c: 'x-wing', p: 'sealed-payload' });
 
 describe('working out who a message reaches', () => {
   test('answers the live devices, with their keys', async () => {
@@ -54,7 +54,7 @@ describe('working out who a message reaches', () => {
     const answer = await resolveAudience(deps, deviceCaller(sender, 7), { memberIds: [8] });
 
     expect(answer.devices.map((device) => device.deviceId)).toEqual([sue]);
-    expect(answer.devices[0].publicKey).not.toBe('');
+    expect(answer.devices[0].kemPublicKey).toHaveLength(1624);
     expect(answer.members).toBe(1);
     expect(answer.reachable).toBe(1);
   });
@@ -157,8 +157,7 @@ describe('sending', () => {
     const { id } = await sendMessage(deps, deviceCaller(sender, 7), { id: newMessageId(Date.now()), memberIds: [8], envelopes: [envelope(sue)] });
 
     const entry = await db.collection('devices').doc(sue).collection('inbox').doc(String(id)).get();
-    expect(entry.get('k')).toBe('wrapped-key');
-    expect(entry.get('p')).toBe('sealed-payload');
+    expect(entry.data()).toMatchObject({ v: envelope(sue).v, c: envelope(sue).c, p: envelope(sue).p });
     expect(entry.get('senderMemberId')).toBe(7);
 
     const message = await db.collection('messages').doc(String(id)).get();
@@ -277,9 +276,11 @@ describe('sending', () => {
   test.each([
     ['none', []],
     ['not a list', 'nonsense'],
-    ['no key', [{ deviceId: 'd_x', p: 'p' }]],
-    ['a path for a device', [{ deviceId: 'a/b', k: 'k', p: 'p' }]],
-    ['too big for a push', [{ deviceId: 'd_x', k: 'k', p: 'p'.repeat(3900) }]],
+    ['missing a part', [{ deviceId: 'd_x', v: 1, p: 'p' }]],
+    ['a path for a device', [{ deviceId: 'a/b', v: 1, c: 'c', p: 'p' }]],
+    ['another version', [{ deviceId: 'd_x', v: 2, c: 'c', p: 'p' }]],
+    ['the old format', [{ deviceId: 'd_x', k: 'k', p: 'p' }]],
+    ['too big', [{ deviceId: 'd_x', v: 1, c: 'c', p: 'p'.repeat(64 * 1024) }]],
   ])('envelopes that are %s are refused', async (_name, envelopes) => {
     const { deps } = fake();
     const sender = await deviceFor(deps, 7);
@@ -316,7 +317,7 @@ describe('sending', () => {
     const { deps } = fake();
     const sender = await deviceFor(deps, 7);
     const google = await googleCaller('sue@example.org', {});
-    const { deviceId: sue } = await enrol(deps, google, withMember(deps, google, { publicKey: newPublicKey(), platform: 'android', label: 'Pixel' }));
+    const { deviceId: sue } = await enrol(deps, google, withMember(deps, google, { ...newPhone().keys, platform: 'android', label: 'Pixel' }));
 
     await sendMessage(deps, deviceCaller(sender, 7), { id: newMessageId(Date.now()),
       memberIds: [8],
@@ -404,7 +405,7 @@ describe('the admin screens', () => {
 });
 
 describe('pushing', () => {
-  const entry = { k: 'wrapped-key', p: 'sealed-payload', senderMemberId: 7 };
+  const entry = { c: 'x-wing', p: 'sealed-payload', senderMemberId: 7 };
 
   test('a push carries only what is sealed, plus opaque ids', async () => {
     const { deps, pushes } = fake();
@@ -413,8 +414,28 @@ describe('pushing', () => {
     await pushInboxEntry(deps, sue, 'm1', entry);
 
     expect(pushes[0].token).toBe('push-token');
-    expect(pushes[0].data).toEqual({ v: '1', id: 'm1', s: '7', k: 'wrapped-key', p: 'sealed-payload' });
+    expect(pushes[0].data).toEqual({ v: '1', id: 'm1', s: '7', c: 'x-wing', p: 'sealed-payload' });
     expect(Object.keys(pushes[0])).not.toContain('notification');
+  });
+
+  test('an envelope too big for a push is left for the phone to fetch', async () => {
+    const { deps, pushes } = fake();
+    const sue = await deviceFor(deps, 8, 'push-token');
+
+    await pushInboxEntry(deps, sue, 'm1', { ...entry, p: 'p'.repeat(3500) });
+
+    expect(pushes[0].data).toEqual({ v: '1', id: 'm1', s: '7' });
+  });
+
+  test('the biggest push leaves room in 4KB for what goes round it on an iPhone', async () => {
+    const { deps, pushes } = fake();
+    const sue = await deviceFor(deps, 8, 'push-token');
+
+    await pushInboxEntry(deps, sue, '1837075327412518', { ...entry, p: 'p'.repeat(3500 - entry.c.length) });
+
+    const { payload } = pushes[0].apns as { payload: unknown };
+    expect(pushes[0].data).toHaveProperty('p');
+    expect(JSON.stringify(payload).length).toBeLessThan(3700);
   });
 
   test('a device with no token is left to poll', async () => {

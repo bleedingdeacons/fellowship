@@ -7,9 +7,8 @@ declare(strict_types=1);
 // Tests that reach WordPress run on wp-mocks' TestCase, because Brain
 // Monkey — add_action(), add_filter(), when() and the rest of the hook and
 // stub layer — is only set up inside that TestCase's setUp() and torn down
-// in its tearDown(). The pure-PHP tests — the JWT and provider crypto, the
-// wire format, the device key and redirect rules, the request parsing and
-// the PKCE store — need none of it and stay on Pest's default, plain
+// in its tearDown(). The pure-PHP tests — the JWT and provider crypto,
+// the redirect rules, the request parsing and the PKCE store — need none of it and stay on Pest's default, plain
 // PHPUnit, exactly as they extended PHPUnit's TestCase directly before.
 //
 // So this list is load-bearing. A test that reaches Brain Monkey from a

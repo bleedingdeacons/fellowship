@@ -17,7 +17,6 @@ use Fellowship\Auth\PasswordResetMailer;
 use Fellowship\Core\Settings;
 use Fellowship\Devices\MemberGate;
 use Fellowship\Directory\DirectoryPresenter;
-use Fellowship\Crypto\MessageSealer;
 use Fellowship\Messaging\MessageApi;
 use Fellowship\Messaging\RecipientResolver;
 use Fellowship\Tests\Support\InMemoryLinkDevices;
@@ -238,7 +237,6 @@ function adminScreensComposePage(): ComposePage
     return new ComposePage(
         new MessageApi(
             new RecordingDelivery(),
-            new MessageSealer(),
             new RecipientResolver(test()->members, new InMemoryCommitteeRepository(), $gate),
             test()->audit,
         ),

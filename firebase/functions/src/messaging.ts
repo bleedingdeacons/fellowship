@@ -42,13 +42,15 @@ export function newMessageId(nowMilliseconds: number): number {
 const ID_WINDOW_MILLISECONDS = 10 * 60 * 1000;
 
 export interface Reach {
-  devices: { deviceId: string; memberId: number; publicKey: string }[];
+  devices: { deviceId: string; memberId: number; kemPublicKey: string }[];
   memberIds: number[];
 }
 
+/** Principle's envelope, version 1, and the device it is sealed to. */
 interface Envelope {
   deviceId: string;
-  k: string;
+  v: 1;
+  c: string;
   p: string;
 }
 
@@ -98,7 +100,7 @@ export async function reachOf(deps: Deps, memberIds: number[]): Promise<Reach> {
     const snapshot = await db.where('memberId', 'in', chunk).where('status', '==', 'live').get();
 
     for (const doc of snapshot.docs) {
-      devices.push({ deviceId: doc.id, memberId: doc.get('memberId'), publicKey: doc.get('publicKey') });
+      devices.push({ deviceId: doc.id, memberId: doc.get('memberId'), kemPublicKey: doc.get('kemPublicKey') });
     }
   }
 
@@ -166,7 +168,8 @@ export async function deliver(
 
   for (const envelope of sealed) {
     writer.create(deps.db.collection('devices').doc(envelope.deviceId).collection('inbox').doc(String(id)), {
-      k: envelope.k,
+      v: envelope.v,
+      c: envelope.c,
       p: envelope.p,
       seq: id,
       senderMemberId,
@@ -228,18 +231,19 @@ function requireEnvelopes(value: unknown): Envelope[] {
   }
 
   return value.map((item: Record<string, unknown>) => {
-    const { deviceId, k, p } = item ?? {};
+    const { deviceId, v, c, p } = item ?? {};
 
     if (
       typeof deviceId !== 'string' || deviceId === '' || deviceId.includes('/')
-      || typeof k !== 'string' || k === ''
+      || v !== 1
+      || typeof c !== 'string' || c === ''
       || typeof p !== 'string' || p === ''
-      || k.length + p.length > ENVELOPE_MAX_LENGTH
+      || c.length + p.length > ENVELOPE_MAX_LENGTH
     ) {
       throw refused;
     }
 
-    return { deviceId, k, p };
+    return { deviceId, v, c, p };
   });
 }
 

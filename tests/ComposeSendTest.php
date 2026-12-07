@@ -7,7 +7,6 @@ namespace Fellowship\Tests;
 use function Brain\Monkey\Functions\when;
 use BleedingDeacons\WpMocks\WpState;
 use Fellowship\Admin\ComposePage;
-use Fellowship\Crypto\MessageSealer;
 use Fellowship\Devices\MemberGate;
 use Fellowship\Directory\DirectoryPresenter;
 use Fellowship\Firebase\FirebaseUnavailable;
@@ -193,7 +192,7 @@ test('what leaves is sealed, with none of the message in the clear', function ()
 
     $sent = (string) wp_json_encode($this->delivery->delivered[0]);
 
-    expect($sent)->toContain('"k"');
+    expect($sent)->toContain('"c"');
     expect($sent)->toContain('"p"');
     expect($sent)->not->toContain('Can you take Tuesday?');
     expect($sent)->not->toContain('Your rota');
@@ -331,7 +330,6 @@ function composeSendPage(): ComposePage
     return new ComposePage(
         new MessageApi(
             test()->delivery,
-            new MessageSealer(),
             new RecipientResolver(test()->members, test()->committees, $gate),
             test()->audit,
         ),

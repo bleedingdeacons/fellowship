@@ -7,7 +7,6 @@ namespace Fellowship\Tests;
 use function Brain\Monkey\Functions\when;
 use BleedingDeacons\WpMocks\Doubles\FakeWpHttp;
 use BleedingDeacons\WpMocks\WpState;
-use Fellowship\Crypto\MessageSealer;
 use Fellowship\Devices\MemberGate;
 use Fellowship\Firebase\AdminFunctions;
 use Fellowship\Firebase\FirebaseUnavailable;
@@ -146,7 +145,7 @@ test('the envelope opens to what a handset sends itself', function () {
     expect($envelope['deviceId'])->toBe('d_sue');
     expect($id)->toBe($this->delivery->delivered[0]['id']);
 
-    $opened = adminOnFirebaseOpen($envelope);
+    $opened = RecordingDelivery::open($envelope);
 
     expect($opened['id'])->toBe($id);
     expect($opened['subject'])->toBe('Your rota');
@@ -164,7 +163,7 @@ test('a member\'s message is sealed under their name and id', function () {
 
     adminOnFirebaseApi()->send(['subject' => 'S', 'body' => 'B'], $author);
 
-    $opened = adminOnFirebaseOpen($this->delivery->delivered[0]['envelopes'][0]);
+    $opened = RecordingDelivery::open($this->delivery->delivered[0]['envelopes'][0]);
 
     expect($opened['sender'])->toBe('Dave P');
     expect($opened['sender_id'])->toBe(7);
@@ -180,18 +179,19 @@ test('nothing readable leaves in the envelope', function () {
 });
 
 test('each device gets its own envelope', function () {
-    $this->delivery->devices[] = ['deviceId' => 'd_two', 'publicKey' => RecordingDelivery::publicKey()];
+    $this->delivery->devices[] = ['deviceId' => 'd_two', 'kemPublicKey' => RecordingDelivery::publicKey()];
 
     adminOnFirebaseApi()->send(['subject' => 'S', 'body' => 'B']);
 
     $envelopes = $this->delivery->delivered[0]['envelopes'];
 
     expect(array_column($envelopes, 'deviceId'))->toBe(['d_sue', 'd_two']);
-    expect($envelopes[0]['k'])->not->toBe($envelopes[1]['k']);
+    expect($envelopes[0]['v'])->toBe(1);
+    expect($envelopes[0]['c'])->not->toBe($envelopes[1]['c']);
 });
 
-test('a key that cannot be used stops the send rather than missing somebody', function () {
-    $this->delivery->devices[] = ['deviceId' => 'd_bad', 'publicKey' => 'not a key'];
+test('a key that cannot be used stops the send rather than missing somebody', function (string $key) {
+    $this->delivery->devices[] = ['deviceId' => 'd_bad', 'kemPublicKey' => $key];
 
     $result = adminOnFirebaseApi()->send(['subject' => 'S', 'body' => 'B']);
 
@@ -199,6 +199,19 @@ test('a key that cannot be used stops the send rather than missing somebody', fu
     expect($result->get_error_code())->toBe('fellowship_unusable_key');
     expect($this->delivery->delivered)->toBe([]);
     expect($this->audit->entries)->toBe([]);
+})->with([
+    'no key'                        => [''],
+    'a retired RSA key'             => [base64_encode(str_repeat('R', 294))],
+    'the right length, not a key'   => [base64_encode(str_repeat("\xff", 1216))],
+]);
+
+test('a fault of this server\'s is not blamed on a device', function () {
+    // It can't be put into JSON, so it can't be sealed, whatever the key.
+    $result = adminOnFirebaseApi()->send(['subject' => 'S', 'body' => 'B', 'sender_name' => "\xff"]);
+
+    expect($result)->toBeInstanceOf(WP_Error::class);
+    expect($result->get_error_code())->toBe('fellowship_send_failed');
+    expect($this->delivery->delivered)->toBe([]);
 });
 
 // ── When it goes wrong ───────────────────────────────────────────
@@ -211,7 +224,7 @@ test('an audience that moved is sealed again under a new id', function () {
     expect($this->delivery->resolved)->toHaveCount(2);
     expect($this->delivery->delivered)->toHaveCount(1);
     expect($id)->toBe($this->delivery->delivered[0]['id']);
-    expect(adminOnFirebaseOpen($this->delivery->delivered[0]['envelopes'][0])['id'])->toBe($id);
+    expect(RecordingDelivery::open($this->delivery->delivered[0]['envelopes'][0])['id'])->toBe($id);
 });
 
 test('an audience that keeps moving stops rather than trying forever', function () {
@@ -280,7 +293,7 @@ test('a committee\'s name stays in WordPress\'s own audit trail', function () {
 // ── The Functions ────────────────────────────────────────────────
 
 test('resolving asks adminResolve and reads what it answers', function () {
-    adminOnFirebaseAnswers(200, '{"id":1837075327412518,"members":2,"reachable":1,"devices":[{"deviceId":"d_abc","memberId":8,"publicKey":"spki"}]}');
+    adminOnFirebaseAnswers(200, '{"id":1837075327412518,"members":2,"reachable":1,"devices":[{"deviceId":"d_abc","memberId":8,"kemPublicKey":"kem"},{"deviceId":"d_old","memberId":9}]}');
 
     $resolved = $this->functions->resolve(['everyone' => true]);
 
@@ -288,19 +301,22 @@ test('resolving asks adminResolve and reads what it answers', function () {
     expect(FakeWpHttp::sentArgs(1)['body'])->toBe('{"everyone":true}');
     expect($resolved['id'])->toBe(1837075327412518);
     expect($resolved['members'])->toBe(2);
-    expect($resolved['devices'])->toBe([['deviceId' => 'd_abc', 'publicKey' => 'spki']]);
+    expect($resolved['devices'])->toBe([
+        ['deviceId' => 'd_abc', 'kemPublicKey' => 'kem'],
+        ['deviceId' => 'd_old', 'kemPublicKey' => ''],
+    ]);
 });
 
 test('delivering hands over the id and the envelopes with the audience', function () {
     adminOnFirebaseAnswers(200, '{"id":5,"reachable":3}');
 
-    $reached = $this->functions->deliver(['everyone' => true], 5, [['deviceId' => 'd_abc', 'k' => 'K', 'p' => 'P']]);
+    $reached = $this->functions->deliver(['everyone' => true], 5, [['deviceId' => 'd_abc', 'v' => 1, 'c' => 'C', 'p' => 'P']]);
 
     expect(FakeWpHttp::sentUrl(1))->toEndWith('/adminSend');
     expect(json_decode((string) FakeWpHttp::sentArgs(1)['body'], true))->toBe([
         'everyone'  => true,
         'id'        => 5,
-        'envelopes' => [['deviceId' => 'd_abc', 'k' => 'K', 'p' => 'P']],
+        'envelopes' => [['deviceId' => 'd_abc', 'v' => 1, 'c' => 'C', 'p' => 'P']],
     ]);
     expect($reached)->toBe(3);
 });
@@ -454,7 +470,6 @@ function adminOnFirebaseApi(?InMemoryCommitteeRepository $committees = null): Me
 {
     return new MessageApi(
         test()->delivery,
-        new MessageSealer(),
         new RecipientResolver(test()->members, $committees ?? new InMemoryCommitteeRepository(), new MemberGate(test()->members)),
         test()->audit,
     );
@@ -465,27 +480,4 @@ function adminOnFirebaseAnswers(int $status, string $body): void
 {
     FakeWpHttp::pushResponse(200, '{"id_token":"google-id-token"}');
     FakeWpHttp::pushResponse($status, $body);
-}
-
-/**
- * Open an envelope as a handset would.
- *
- * @param array{deviceId: string, k: string, p: string} $envelope
- *
- * @return array<string, mixed>
- */
-function adminOnFirebaseOpen(array $envelope): array
-{
-    $contentKey = '';
-    openssl_private_decrypt(
-        (string) base64_decode($envelope['k'], true),
-        $contentKey,
-        RecordingDelivery::privateKey(),
-        OPENSSL_PKCS1_OAEP_PADDING,
-    );
-
-    $sealed = (string) base64_decode($envelope['p'], true);
-    $plain = openssl_decrypt(substr($sealed, 28), 'aes-256-gcm', $contentKey, OPENSSL_RAW_DATA, substr($sealed, 0, 12), substr($sealed, 12, 16));
-
-    return (array) json_decode((string) gzdecode((string) $plain), true);
 }

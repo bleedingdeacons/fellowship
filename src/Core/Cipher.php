@@ -16,7 +16,7 @@ if (!defined('ABSPATH')) {
  * does not open it but this site always can. That is the right direction
  * for at-rest storage and exactly the wrong one for a push payload,
  * which has to be readable only by the handset it is addressed to — see
- * {@see \Fellowship\Crypto\MessageSealer}, which encrypts to a key the
+ * {@see \Fellowship\Messaging\MessageApi}, which seals to a key the
  * server does not hold the other half of.
  *
  * Same construction as Reach's Cipher, deliberately: this is the shape
