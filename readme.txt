@@ -3,8 +3,8 @@ Contributors: thebleedingdeacons
 Requires at least: 6.1
 Tested up to: 7.1.1
 Requires PHP: 8.6
-Stable tag: 1.25.0
-Build date: 2026/12/07 00:01:17
+Stable tag: 1.26.0
+Build date: 2026/12/07 00:52:48
 License: MIT (Modified)
 
 Server side of the Link messaging app. Decides which members may use Link, signs what each phone carries to Link's Firebase back end, and runs Link's password sign-in and admin screens. Requires Unity and Scrutiny.
