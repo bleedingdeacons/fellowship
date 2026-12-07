@@ -39,6 +39,7 @@ pest()->extend(TestCase::class)->in(
     'FirebaseCustomTokenMinterTest.php',
     'FirebaseDevicesTest.php',
     'FirebaseIdentityRestTest.php',
+    'FunctionsLogTest.php',
     'IdentityBrokerTest.php',
     'InsecureAndLimitedTest.php',
     'LoggingTest.php',

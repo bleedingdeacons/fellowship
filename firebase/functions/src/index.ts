@@ -11,11 +11,12 @@ import * as admin from './admin';
 import { countReceipt, pushDeviceNotice, pushInboxEntry, sweep as runSweep } from './background';
 import { googleCertificates, verifiedAttestations } from './attestation';
 import { KILL_SWITCH_ACCOUNT, REGION, RUNTIME_ACCOUNT, SITE_ACCOUNTS } from './config';
-import { Deps } from './deps';
+import { Caller, Deps } from './deps';
 import * as devices from './devices';
 import { pushJoinNotice } from './fellows';
 import { BudgetAlert, checkReadiness, detachBilling, overBudget } from './killSwitch';
 import * as messaging from './messaging';
+import { loggingRefusals } from './refusals';
 
 initializeApp();
 
@@ -46,12 +47,16 @@ const data = (request: { data: unknown }) => (request.data ?? {}) as Record<stri
 
 // ── What a phone calls ──
 
-export const enrol = onCall(common, (request) => devices.enrol(deps(), request.auth, data(request)));
-export const replaceKey = onCall(common, (request) => devices.replaceKey(deps(), request.auth, data(request)));
-export const takeOverDevice = onCall(common, (request) => devices.takeOverDevice(deps(), request.auth, data(request)));
-export const signOut = onCall(common, (request) => devices.signOut(deps(), request.auth));
-export const resolveAudience = onCall(common, (request) => messaging.resolveAudience(deps(), request.auth, data(request)));
-export const sendMessage = onCall(common, (request) => messaging.sendMessage(deps(), request.auth, data(request)));
+function phoneFunction<T>(handler: (deps: Deps, caller: Caller | undefined, data: Record<string, unknown>) => Promise<T>) {
+  return onCall(common, (request) => loggingRefusals(() => handler(deps(), request.auth, data(request))));
+}
+
+export const enrol = phoneFunction(devices.enrol);
+export const replaceKey = phoneFunction(devices.replaceKey);
+export const takeOverDevice = phoneFunction(devices.takeOverDevice);
+export const signOut = phoneFunction(devices.signOut);
+export const resolveAudience = phoneFunction(messaging.resolveAudience);
+export const sendMessage = phoneFunction(messaging.sendMessage);
 
 // ── What Fellowship's admin screens call ──
 

@@ -57,11 +57,11 @@ final class SignInTokens
         $this->projectId = Closure::fromCallable($projectId);
     }
 
-    public function verify(string $idToken): ?ProvenSignIn
+    public function verify(string $idToken): ProvenSignIn|SignInRefusal
     {
         $projectId = ($this->projectId)();
         if ($projectId === '' || substr_count($idToken, '.') !== 2) {
-            return null;
+            return SignInRefusal::NotAToken;
         }
 
         $claims = $this->verifier->verify(
@@ -71,22 +71,22 @@ final class SignInTokens
             $projectId,
         );
         if ($claims === null) {
-            return null;
+            return SignInRefusal::NotVerified;
         }
 
         // Firebase documents sub as the uid: non-empty, at most 128 chars.
         $uid = $claims['sub'] ?? null;
         if (!is_string($uid) || $uid === '' || strlen($uid) > 128) {
-            return null;
+            return SignInRefusal::Incomplete;
         }
 
         $authTime = $claims['auth_time'] ?? null;
         if (!is_numeric($authTime)) {
-            return null;
+            return SignInRefusal::Incomplete;
         }
         $age = time() - (int) $authTime;
         if ($age < -self::CLOCK_SKEW_SECONDS || $age > self::MAX_AUTH_AGE_SECONDS + self::CLOCK_SKEW_SECONDS) {
-            return null;
+            return SignInRefusal::TooOld;
         }
 
         $firebase = $claims['firebase'] ?? null;
@@ -95,7 +95,7 @@ final class SignInTokens
         if (in_array($provider, self::PROVIDERS_WITH_ADDRESS, true)) {
             $email = $claims['email'] ?? null;
             if (!is_string($email) || trim($email) === '' || ($claims['email_verified'] ?? null) !== true) {
-                return null;
+                return SignInRefusal::AddressNotVerified;
             }
 
             return ProvenSignIn::byEmail($uid, $email);
@@ -106,6 +106,6 @@ final class SignInTokens
             return ProvenSignIn::byMemberId($uid, $memberId);
         }
 
-        return null;
+        return SignInRefusal::NotAPerson;
     }
 }

@@ -18,6 +18,7 @@ import {
   reasonOf,
   resetEmulators,
   sign,
+  userExists,
   withAudience,
   withMember,
 } from './support';
@@ -597,6 +598,82 @@ describe('the retention sweep', () => {
     await sweep(deps);
 
     expect((await db.collection('spentIdentities').get()).docs.map((doc) => doc.id)).toEqual(['new']);
+  });
+});
+
+describe('sweeping up sign-ins that came to nothing', () => {
+  const DAY = 86400000;
+  const later = (deps: Deps, days: number): Deps => ({ ...deps, now: () => Date.now() + days * DAY });
+
+  test.each([
+    ['Google', () => googleCaller('stranger@example.org')],
+    ['a Unity password', () => unityCaller(8)],
+  ])('deletes one with %s, a day after it', async (_name, signIn) => {
+    const { deps } = fake();
+    const { uid } = await signIn();
+
+    await sweep(later(deps, 0.9));
+    expect(await userExists(uid)).toBe(true);
+
+    await sweep(later(deps, 1.1));
+    expect(await userExists(uid)).toBe(false);
+  });
+
+  test('never touches a phone', async () => {
+    const { deps } = fake();
+    await auth.createUser({ uid: 'd_1' });
+    await auth.createUser({ uid: 'phone' });
+    await auth.setCustomUserClaims('phone', { memberId: 7, kind: 'device' });
+
+    await sweep(later(deps, 400));
+
+    expect(await userExists('d_1')).toBe(true);
+    expect(await userExists('phone')).toBe(true);
+  });
+
+  test('counts from the last sign-in, not the first', async () => {
+    const { deps } = fake();
+    const metadata = {
+      creationTime: new Date(Date.now() - 30 * DAY).toUTCString(),
+      lastSignInTime: new Date().toUTCString(),
+    };
+    const deleted: string[] = [];
+    const stub = {
+      listUsers: async () => ({ users: [{ uid: 'back', metadata }, { uid: 'gone', metadata: { ...metadata, lastSignInTime: null } }] }),
+      deleteUsers: async (uids: string[]) => {
+        deleted.push(...uids);
+
+        return { successCount: uids.length, failureCount: 0, errors: [] };
+      },
+    } as unknown as Deps['auth'];
+
+    await sweep({ ...deps, auth: stub });
+
+    expect(deleted).toEqual(['gone']);
+  });
+
+  test('reads every page before deleting any', async () => {
+    const { deps } = fake();
+    const metadata = { creationTime: new Date(Date.now() - 30 * DAY).toUTCString(), lastSignInTime: null };
+    const calls: string[] = [];
+    const stub = {
+      listUsers: async (_max: number, page?: string) => {
+        calls.push(`list ${page ?? 'first'}`);
+
+        return page === undefined
+          ? { users: [{ uid: 'a', metadata }], pageToken: 'second' }
+          : { users: [{ uid: 'b', metadata }] };
+      },
+      deleteUsers: async (uids: string[]) => {
+        calls.push(`delete ${uids.join()}`);
+
+        return { successCount: 1, failureCount: 1, errors: [] };
+      },
+    } as unknown as Deps['auth'];
+
+    await sweep({ ...deps, auth: stub });
+
+    expect(calls).toEqual(['list first', 'list second', 'delete a,b']);
   });
 });
 

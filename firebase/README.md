@@ -35,7 +35,9 @@ and `kind: 'device'` as claims, signed in with a custom token.
 A person proves who they are only to enrol, replace a key or take over a device:
 Google or Apple prove an address, and a Unity password arrives as a custom token
 from Fellowship's `/auth/identity/password`, because the password stays in Unity.
-That identity user is then deleted, so Firebase Auth keeps no addresses.
+That identity user is then deleted, so Firebase Auth keeps no addresses. The user
+of a sign-in that came to nothing, because it was refused or given up on, is deleted
+by the daily sweep once it is a day old.
 
 Revoking disables the user and marks the row. Firestore doesn't check token
 revocation and an ID token lasts an hour, so the rules also read the device's
@@ -122,11 +124,35 @@ server can't do what the Functions do. See `src/config.ts`.
 | Account | Key | Roles | What it's for |
 | --- | --- | --- | --- |
 | `fellowship-functions@` (`RUNTIME_ACCOUNT`) | None | Cloud Datastore User, Firebase Authentication Admin, Firebase Cloud Messaging API Admin, Eventarc Event Receiver, Cloud Run Invoker, Logs Writer, and Service Account Token Creator on itself | Every function except `budgetAlert` runs as it. Token Creator lets it sign custom tokens through the IAM API, with no key file. |
-| `fellowship-site@` (`SITE_ACCOUNT`) | One, pasted into Fellowship's settings | Cloud Datastore Viewer | Signs the statements a phone carries, invokes the admin functions (their `invoker`), and reads Firestore. It can't write there, send a push or manage sign-ins: what the site changes goes through an admin function, `adminSetRetention` included. |
+| `fellowship-site@` (`SITE_ACCOUNT`) | One, pasted into Fellowship's settings | Cloud Datastore Viewer, and Logs View Accessor on one log view (below) | Signs the statements a phone carries, invokes the admin functions (their `invoker`), and reads Firestore and the Functions' log. It can't write there, send a push or manage sign-ins: what the site changes goes through an admin function, `adminSetRetention` included. |
 
 Fellowship needs the site account's JSON with its `private_key_id`, which names the
 key Google publishes. Only a statement whose `iss` is in `SITE_ACCOUNTS` is
 believed, checked against that account's keys at Google.
+
+### The Functions' log, in Sentinel
+
+With **Copy it into the Sentinel log** ticked in Fellowship's settings,
+`Sync/FunctionsLog` reads the Functions' log every five minutes and writes all of it
+to Sentinel, on the `fellowship-functions` channel. Each entry keeps its severity and
+starts with the function it came from. The time Google recorded is in its context,
+as `logged`. Phones' internet addresses aren't copied, and email addresses are
+masked. Tick it on one site only: every site sharing the project would copy the same
+log.
+
+The site account reads it through a log view that shows the Functions' logs and
+nothing else, so it needs the view and access to it:
+
+```bash
+gcloud logging views create fellowship-functions --bucket=_Default --location=global --log-filter='resource.type="cloud_run_revision" AND NOT LOG_ID("cloudaudit.googleapis.com/data_access")' --project fellowship-510917
+```
+```bash
+gcloud logging views add-iam-policy-binding fellowship-functions --bucket=_Default --location=global --member=serviceAccount:fellowship-site@fellowship-510917.iam.gserviceaccount.com --role=roles/logging.viewAccessor --project fellowship-510917
+```
+
+Until then Sentinel has one warning, "The Functions' log could not be read".
+
+### Rotating the site key
 
 The organisation blocks new service-account keys
 (`iam.disableServiceAccountKeyCreation`). Rotating the site key means lifting it for

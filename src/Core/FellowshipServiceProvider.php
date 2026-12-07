@@ -25,8 +25,10 @@ use Fellowship\Firebase\AttestationSigner;
 use Fellowship\Firebase\FirestoreClient;
 use Fellowship\Firebase\FirestoreLinkDevices;
 use Fellowship\Firebase\FirestoreMessageLog;
+use Fellowship\Firebase\CloudLogging;
 use Fellowship\Firebase\GoogleTokens;
 use Fellowship\Firebase\LiveMembers;
+use Fellowship\Sync\FunctionsLog;
 use Fellowship\Sync\MemberWatch;
 use Fellowship\Sync\RetentionSync;
 use Guardian\Firebase\FirebaseDeviceTokenVerifier;
@@ -296,6 +298,17 @@ final class FellowshipServiceProvider
             $c->get(AdminFunctions::class),
             $c->get(RetentionSync::class),
         ));
+        $container->register(CloudLogging::class, function (ContainerInterface $c) {
+            $settings = $c->get(Settings::class);
+            return new CloudLogging(
+                static fn(): ?ServiceAccount => ServiceAccount::fromJson($settings->getFcmServiceAccount()),
+                $c->get(GoogleTokens::class),
+            );
+        });
+        $container->register(FunctionsLog::class, fn(ContainerInterface $c) => new FunctionsLog(
+            $c->get(Settings::class),
+            $c->get(CloudLogging::class),
+        ));
 
         // ── REST ──
         $container->register(DeviceAuthController::class, fn(ContainerInterface $c) => new DeviceAuthController(
@@ -363,6 +376,7 @@ final class FellowshipServiceProvider
         $container->register(SettingsPage::class, fn(ContainerInterface $c) => new SettingsPage(
             $c->get(Settings::class),
             $c->get(RetentionSync::class),
+            $c->get(FunctionsLog::class),
         ));
     }
 }

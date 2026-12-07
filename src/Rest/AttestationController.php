@@ -8,12 +8,15 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
+use Fellowship\Auth\SignInRefusal;
 use Fellowship\Auth\SignInTokens;
+use Fellowship\Core\MaskedAddress;
 use Fellowship\Core\RateLimiter;
 use Fellowship\Devices\FirebaseDeviceResolution;
 use Fellowship\Devices\FirebaseDevices;
 use Fellowship\Devices\MemberGate;
 use Fellowship\Firebase\AttestationSigner;
+use Fellowship\Logger\HasLogger;
 use Fellowship\Messaging\AudienceResolver;
 use Scrutiny\Audit\Interfaces\AuditLogger;
 use Unity\Members\Interfaces\MemberRepository;
@@ -47,6 +50,7 @@ use function register_rest_route;
  */
 final class AttestationController
 {
+    use HasLogger;
     use RequiresSecureTransport;
 
     public const NAMESPACE = 'fellowship/v1';
@@ -58,6 +62,11 @@ final class AttestationController
     private const AUDIENCE_IP_MAX = 120;
 
     private const IP_WINDOW = 900;
+
+    protected static function logChannel(): string
+    {
+        return 'fellowship';
+    }
 
     public function __construct(
         private readonly AttestationSigner $signer,
@@ -95,39 +104,54 @@ final class AttestationController
      * This sign-in is this member, for the Functions to enrol.
      *
      * Refused in the words the Functions used, so a phone shows the same thing.
+     *
+     * Every refusal is logged. Nothing is audited until a sign-in is let in, and
+     * Link ships no logs until it has signed in, so there's no other record of why
+     * somebody couldn't.
      */
     public function member(WP_REST_Request $request): WP_REST_Response|WP_Error
     {
         if ($refused = $this->refusal('attest_member_', self::MEMBER_IP_MAX)) {
+            // Once a window for each address, because nothing limits how often these come.
+            if (!$this->rateLimiter->overLimit('attest_logged_' . $this->rateLimiter->clientIp(), 1, self::IP_WINDOW)) {
+                self::logRefusal($refused);
+            }
+
             return $refused;
         }
 
         $signIn = $this->signIns->verify(self::bearer($request));
-        if ($signIn === null) {
-            return new WP_Error(
+        if ($signIn instanceof SignInRefusal) {
+            return self::logRefusal(new WP_Error(
                 'fellowship_bad_id_token',
                 'That sign-in could not be verified.',
                 ['status' => 401],
-            );
+            ), ['reason' => $signIn->value]);
         }
+
+        $who = $signIn->email !== ''
+            ? ['flow' => 'address', 'address' => MaskedAddress::of($signIn->email)]
+            : ['flow' => 'password', 'memberId' => $signIn->memberId];
 
         $member = $signIn->email !== ''
             ? $this->members->findByEmail($signIn->email)
             : $this->members->findById($signIn->memberId);
 
         if ($member === null || !$this->gate->isAuthorised($member)) {
-            return new WP_Error(
+            $reason = $member === null ? 'no_such_member' : 'member_has_no_usable_email';
+
+            return self::logRefusal(new WP_Error(
                 'fellowship_not_a_member',
                 'That address does not match a member record.',
                 ['status' => 403],
-            );
+            ), ['reason' => $reason] + $who);
         }
 
         $attestation = $this->signer->sign(AttestationSigner::KIND_MEMBER, $signIn->uid, [
             'memberId' => $member->getId(),
         ]);
         if ($attestation === null) {
-            return self::notConfigured();
+            return self::logRefusal(self::notConfigured(), ['reason' => 'could_not_sign'] + $who);
         }
 
         $this->auditLogger->log(
@@ -222,6 +246,21 @@ final class AttestationController
         }
 
         return null;
+    }
+
+    /**
+     * Log a refused sign-in, and answer the refusal unchanged.
+     *
+     * @param array<string, string|int> $context
+     */
+    private static function logRefusal(WP_Error $refusal, array $context = []): WP_Error
+    {
+        self::logWarning('A sign-in was refused', [
+            'step'    => 'attest',
+            'refusal' => $refusal->get_error_code(),
+        ] + $context);
+
+        return $refusal;
     }
 
     private static function bearer(WP_REST_Request $request): string
