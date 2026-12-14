@@ -9,10 +9,11 @@ if (!defined('ABSPATH')) {
 }
 
 use Fellowship\Devices\MemberGate;
+use Fellowship\Core\ScheduledHooks;
 use Fellowship\Firebase\AdminFunctions;
 use Fellowship\Firebase\FirebaseUnavailable;
 use Fellowship\Firebase\FirestoreClient;
-use Fellowship\Logger\HasLogger;
+use Unity\Logger\HasLogger;
 use Unity\Members\Interfaces\Member;
 use Unity\Members\Interfaces\MemberRepository;
 
@@ -35,7 +36,7 @@ final class MemberWatch
 {
     use HasLogger;
 
-    public const CRON_HOOK = 'fellowship_member_watch';
+    public const CRON_HOOK = ScheduledHooks::MEMBER_WATCH;
 
     /** The most members one daily check will revoke, whatever the share. */
     private const ALWAYS_ALLOWED = 3;

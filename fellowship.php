@@ -112,6 +112,10 @@ if (!function_exists('fellowship_send_message')) {
     function fellowship_send_message(array $message): int|\WP_Error
     {
         try {
+            if (!class_exists('Unity\\Plugin')) {
+                throw new \RuntimeException('Unity is not active.');
+            }
+
             return \Fellowship\Plugin::getContainer()
                 ->get(\Fellowship\Messaging\MessageApi::class)
                 ->send($message);
@@ -198,7 +202,7 @@ add_action('plugins_loaded', function () {
 
 // Activation: ensure Unity and Scrutiny are present, and run the schema upgrades.
 register_activation_hook(__FILE__, function () {
-    if (!function_exists('scrutiny')) {
+    if (!class_exists('Unity\\Plugin') || !function_exists('scrutiny')) {
         deactivate_plugins(plugin_basename(__FILE__));
         wp_die(
             esc_html__('Fellowship requires the Unity and Scrutiny plugins to be installed and activated. Scrutiny must be active to ensure GDPR audit logging of message delivery.', 'fellowship'),
@@ -233,7 +237,7 @@ add_action('admin_init', function () {
 register_deactivation_hook(__FILE__, function () {
     // Stop the retention sweep once Fellowship is inactive. Enrolled
     // handsets are left alone, for the reason the kill switch gives.
-    wp_clear_scheduled_hook(\Fellowship\Plugin::PURGE_CRON_HOOK);
-    wp_clear_scheduled_hook(\Fellowship\Sync\MemberWatch::CRON_HOOK);
-    wp_clear_scheduled_hook(\Fellowship\Sync\FunctionsLog::CRON_HOOK);
+    wp_clear_scheduled_hook(\Fellowship\Core\ScheduledHooks::PURGE_MESSAGES);
+    wp_clear_scheduled_hook(\Fellowship\Core\ScheduledHooks::MEMBER_WATCH);
+    wp_clear_scheduled_hook(\Fellowship\Core\ScheduledHooks::COPY_FUNCTIONS_LOG);
 });

@@ -10,7 +10,7 @@ if (!defined('ABSPATH')) {
 
 use Closure;
 use Fellowship\Core\UserAgent;
-use Fellowship\Logger\HasLogger;
+use Unity\Logger\HasLogger;
 use Fellowship\Messaging\MessageDelivery;
 use Fellowship\Push\ServiceAccount;
 

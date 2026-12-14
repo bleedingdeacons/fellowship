@@ -9,7 +9,7 @@ if (!defined('ABSPATH')) {
 }
 
 use Closure;
-use Fellowship\Logger\HasLogger;
+use Unity\Logger\HasLogger;
 use Fellowship\Push\ServiceAccount;
 
 /**

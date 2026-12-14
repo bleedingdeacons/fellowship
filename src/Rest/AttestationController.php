@@ -16,7 +16,7 @@ use Fellowship\Devices\FirebaseDeviceResolution;
 use Fellowship\Devices\FirebaseDevices;
 use Fellowship\Devices\MemberGate;
 use Fellowship\Firebase\AttestationSigner;
-use Fellowship\Logger\HasLogger;
+use Unity\Logger\HasLogger;
 use Fellowship\Messaging\AudienceResolver;
 use Scrutiny\Audit\Interfaces\AuditLogger;
 use Unity\Members\Interfaces\MemberRepository;

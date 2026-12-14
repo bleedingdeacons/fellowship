@@ -16,7 +16,8 @@ use Fellowship\Cli\DirectoryCli;
 use Fellowship\Core\Capabilities;
 use Fellowship\Core\FellowshipServiceProvider;
 use Fellowship\Core\Schema;
-use Fellowship\Logger\HasLogger;
+use Fellowship\Core\ScheduledHooks;
+use Unity\Logger\HasLogger;
 use Fellowship\Messaging\MessageApi;
 use Fellowship\Sync\FunctionsLog;
 use Fellowship\Sync\MemberWatch;
@@ -41,9 +42,6 @@ use function is_admin;
 final class Plugin
 {
     use HasLogger;
-
-    /** The old messages table's daily purge, no longer scheduled. Cleared on load and on deactivation. */
-    public const PURGE_CRON_HOOK = 'fellowship_purge_messages';
 
     protected static function logChannel(): string
     {
@@ -110,8 +108,8 @@ final class Plugin
         // The old messages table had a daily purge. Link's messages live in
         // Firestore now, where the sweep Function keeps the retention window,
         // so a site that scheduled it drops it on its next load.
-        if (wp_next_scheduled(self::PURGE_CRON_HOOK)) {
-            wp_clear_scheduled_hook(self::PURGE_CRON_HOOK);
+        if (wp_next_scheduled(ScheduledHooks::PURGE_MESSAGES)) {
+            wp_clear_scheduled_hook(ScheduledHooks::PURGE_MESSAGES);
         }
 
         // Everything under fellowship/v1 is per-device and authorised by

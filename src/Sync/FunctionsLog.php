@@ -9,10 +9,11 @@ if (!defined('ABSPATH')) {
 }
 
 use Fellowship\Core\MaskedAddress;
+use Fellowship\Core\ScheduledHooks;
 use Fellowship\Core\Settings;
 use Fellowship\Firebase\CloudLogging;
 use Fellowship\Firebase\FirebaseUnavailable;
-use Fellowship\Logger\HasLogger;
+use Unity\Logger\HasLogger;
 
 /**
  * Copies everything the Cloud Functions log into Sentinel's log, on the
@@ -29,7 +30,7 @@ final class FunctionsLog
 {
     use HasLogger;
 
-    public const CRON_HOOK = 'fellowship_copy_functions_log';
+    public const CRON_HOOK = ScheduledHooks::COPY_FUNCTIONS_LOG;
 
     private const SCHEDULE = 'fellowship_five_minutes';
 
