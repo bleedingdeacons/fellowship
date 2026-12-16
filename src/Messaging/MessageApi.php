@@ -9,7 +9,7 @@ if (!defined('ABSPATH')) {
 }
 
 use Fellowship\Firebase\FirebaseUnavailable;
-use Fellowship\Logger\HasLogger;
+use Scribe\HasLogger;
 use Principle\EnvelopeSealer;
 use Principle\Purpose;
 use Principle\SealingException;

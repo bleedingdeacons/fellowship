@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
 use Closure;
 use Fellowship\Firebase\FirebaseUnavailable;
 use Fellowship\Firebase\FirestoreClient;
-use Fellowship\Logger\HasLogger;
+use Scribe\HasLogger;
 use Guardian\Firebase\FirebaseDeviceTokenVerifier;
 use Unity\Members\Interfaces\MemberRepository;
 

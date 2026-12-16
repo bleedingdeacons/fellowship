@@ -12,7 +12,7 @@ use Fellowship\Auth\FirebaseCustomTokenMinter;
 use Fellowship\Auth\PasswordAuthenticator;
 use Fellowship\Core\RateLimiter;
 use Fellowship\Devices\MemberGate;
-use Fellowship\Logger\HasLogger;
+use Scribe\HasLogger;
 use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;

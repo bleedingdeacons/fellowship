@@ -12,7 +12,7 @@ use Fellowship\Devices\MemberGate;
 use Fellowship\Firebase\AdminFunctions;
 use Fellowship\Firebase\FirebaseUnavailable;
 use Fellowship\Firebase\FirestoreClient;
-use Fellowship\Logger\HasLogger;
+use Scribe\HasLogger;
 use Unity\Members\Interfaces\Member;
 use Unity\Members\Interfaces\MemberRepository;
 

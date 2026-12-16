@@ -9,7 +9,7 @@ if (!defined('ABSPATH')) {
 }
 
 use Closure;
-use Fellowship\Logger\HasLogger;
+use Scribe\HasLogger;
 use Guardian\Credentials\CredentialStore;
 use Guardian\ProviderRegistry;
 use Guardian\Providers\OAuthProvider;
