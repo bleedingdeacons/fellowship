@@ -60,12 +60,12 @@ spl_autoload_register(function ($class) {
             require $file;
         }
     } catch (\Exception $e) {
-        function_exists('wp_log')
-            ? wp_log('fellowship')->error('Fellowship Autoloader Error: ' . $e->getMessage(), ['exception' => $e->getMessage(), 'trace' => $e->getTraceAsString()])
+        class_exists(\Scribe\LoggerRegistry::class)
+            ? \Scribe\LoggerRegistry::channel('fellowship')->error('Fellowship Autoloader Error: ' . $e->getMessage(), ['exception' => $e->getMessage(), 'trace' => $e->getTraceAsString()])
             : error_log('Fellowship Autoloader Error: ' . $e->getMessage());
     } catch (\Throwable $e) {
-        function_exists('wp_log')
-            ? wp_log('fellowship')->critical('Fellowship Autoloader Fatal Error: ' . $e->getMessage(), ['exception' => $e->getMessage(), 'trace' => $e->getTraceAsString()])
+        class_exists(\Scribe\LoggerRegistry::class)
+            ? \Scribe\LoggerRegistry::channel('fellowship')->critical('Fellowship Autoloader Fatal Error: ' . $e->getMessage(), ['exception' => $e->getMessage(), 'trace' => $e->getTraceAsString()])
             : error_log('Fellowship Autoloader Fatal Error: ' . $e->getMessage());
     }
 });
@@ -161,8 +161,8 @@ add_action('unity/loaded', function ($container) {
 
         do_action('fellowship/loaded', \Fellowship\Plugin::getContainer());
     } catch (\Exception $e) {
-        function_exists('wp_log')
-            ? wp_log('fellowship')->error('Fellowship Plugin Initialization Error: ' . $e->getMessage(), ['exception' => $e->getMessage(), 'trace' => $e->getTraceAsString()])
+        class_exists(\Scribe\LoggerRegistry::class)
+            ? \Scribe\LoggerRegistry::channel('fellowship')->error('Fellowship Plugin Initialization Error: ' . $e->getMessage(), ['exception' => $e->getMessage(), 'trace' => $e->getTraceAsString()])
             : error_log('Fellowship Plugin Initialization Error: ' . $e->getMessage());
 
         if (is_admin()) {
@@ -171,8 +171,8 @@ add_action('unity/loaded', function ($container) {
             });
         }
     } catch (\Throwable $e) {
-        function_exists('wp_log')
-            ? wp_log('fellowship')->critical('Fellowship Plugin Fatal Error: ' . $e->getMessage(), ['exception' => $e->getMessage(), 'trace' => $e->getTraceAsString()])
+        class_exists(\Scribe\LoggerRegistry::class)
+            ? \Scribe\LoggerRegistry::channel('fellowship')->critical('Fellowship Plugin Fatal Error: ' . $e->getMessage(), ['exception' => $e->getMessage(), 'trace' => $e->getTraceAsString()])
             : error_log('Fellowship Plugin Fatal Error: ' . $e->getMessage());
     }
 }, 10);

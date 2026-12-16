@@ -10,7 +10,7 @@ if (!defined('ABSPATH')) {
 
 use Fellowship\Auth\Base64Url;
 use Fellowship\Core\UserAgent;
-use Fellowship\Logger\HasLogger;
+use Scribe\HasLogger;
 use Fellowship\Push\ServiceAccount;
 
 /**

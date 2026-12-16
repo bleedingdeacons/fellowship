@@ -13,6 +13,7 @@ use Fellowship\Firebase\CloudLogging;
 use Fellowship\Firebase\GoogleTokens;
 use Fellowship\Push\ServiceAccount;
 use Fellowship\Sync\FunctionsLog;
+use Scribe\LoggerRegistry;
 use WP_Error;
 
 use function Brain\Monkey\Functions\when;
@@ -73,6 +74,26 @@ test('an entry is copied with its severity, its source and its time', function (
         'execution' => 'abc123',
         'details'   => '{"reason":"fellowship_bad_id_token"}',
     ]]]);
+});
+
+test('nothing is read from Google while no logger is attached', function () {
+    functionsLogAnswer([functionsLogEntry('1', ['textPayload' => 'Kept for later.'])]);
+    $attached = new \ReflectionProperty(LoggerRegistry::class, 'bound');
+    $logger = $attached->getValue();
+    LoggerRegistry::clear();
+
+    try {
+        $this->log->copy();
+    } finally {
+        $attached->setValue(null, $logger);
+    }
+
+    // Not marked as copied either, so it is still there to copy later.
+    expect(get_option('fellowship_functions_log'))->toBeFalse();
+
+    $this->log->copy();
+
+    expect(functionsLogWritten()[0][1])->toBe('enrol: Kept for later.');
 });
 
 test('every severity has its own level', function (string $severity, string $level) {

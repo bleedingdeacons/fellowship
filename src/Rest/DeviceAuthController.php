@@ -18,7 +18,7 @@ use Fellowship\Auth\VerifiedIdentity;
 use Fellowship\Core\MaskedAddress;
 use Fellowship\Core\RateLimiter;
 use Fellowship\Devices\MemberGate;
-use Fellowship\Logger\HasLogger;
+use Scribe\HasLogger;
 use Guardian\ProviderRegistry;
 use Scrutiny\Audit\Interfaces\AuditLogger;
 use WP_Error;

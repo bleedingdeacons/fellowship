@@ -9,7 +9,6 @@ use BleedingDeacons\WpMocks\WpState;
 use Fellowship\Core\Capabilities;
 use Fellowship\Core\Schema;
 use Fellowship\Core\Settings;
-use Fellowship\Logger\HasLogger;
 use Fellowship\Tests\Support\RecordingWpdb;
 
 /**
@@ -31,15 +30,6 @@ use Fellowship\Tests\Support\RecordingWpdb;
  *    the insert be an INSERT IGNORE and the unique key be the arbiter of
  *    a race.
  *
- * <b>Logging is exercised for real here, not as a no-op.</b> Sentinel
- * supplies wp_log and this suite loads its stub group, so HasLogger's
- * resolution path runs rather than being skipped by its function_exists
- * guard. Every level is called because they all sit on paths that only
- * run when something has already gone wrong, which is precisely where a
- * typo would go unnoticed. (Fellowship does not *require* Sentinel, and
- * the guard is what makes it optional — but proving the guard rather
- * than the logging would be testing the absence of a dependency.)
- *
  * The four repositories are named in the annotations below as well as
  * Schema, because that list restricts what a test is credited with:
  * calling install() on them without naming them runs the code and
@@ -52,7 +42,7 @@ use Fellowship\Tests\Support\RecordingWpdb;
  * came to be worth writing.)
  */
 
-covers(\Fellowship\Core\Schema::class, \Fellowship\Core\Settings::class, \Fellowship\Core\Capabilities::class, \Fellowship\Logger\HasLogger::class);
+covers(\Fellowship\Core\Schema::class, \Fellowship\Core\Settings::class, \Fellowship\Core\Capabilities::class);
 
 beforeEach(function () {
     $this->wpdb = new RecordingWpdb();
@@ -184,38 +174,11 @@ test('assigning is skipped when there is no administrator role', function () {
 
 // ── Logging ───────────────────────────────────────────────────────
 
-test('every level reaches the channel', function () {
-    // The suite loads the sentinel stub group, so wp_log exists here
-    // and the resolution path runs for real rather than being skipped
-    // by HasLogger's function_exists guard. Every level is exercised
-    // because they are all on paths that only run when something has
-    // already gone wrong — which is precisely where a typo would sit
-    // unnoticed.
-    $subject = new class {
-        use HasLogger;
-    };
+test('the channel is named after the plugin', function () {
+    // So a line in the log says which plugin wrote it.
+    Schema::logError('m');
 
-    $channel = $subject::log();
-    expect($channel)->not->toBeNull();
-
-    $subject::logEmergency('m');
-    $subject::logAlert('m');
-    $subject::logCritical('m');
-    $subject::logError('m');
-    $subject::logWarning('m');
-    $subject::logNotice('m');
-    $subject::logInfo('m');
-    $subject::logDebug('m');
-
-    expect($channel->levels())->toBe(['emergency', 'alert', 'critical', 'error', 'warning', 'notice', 'info', 'debug']);
-});
-
-test('the channel is named after the class using it', function () {
-    // So a line in the log says which part of the plugin wrote it.
-    $channel = Schema::log();
-
-    expect($channel)->not->toBeNull();
-    expect($channel->channel)->toBe('fellowship');
+    expect(WpState::$logs)->toBe([['fellowship', 'error', 'm', []]]);
 });
 
 function schemaAndLoggingSql(): string

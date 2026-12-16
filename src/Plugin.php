@@ -16,7 +16,7 @@ use Fellowship\Cli\DirectoryCli;
 use Fellowship\Core\Capabilities;
 use Fellowship\Core\FellowshipServiceProvider;
 use Fellowship\Core\Schema;
-use Fellowship\Logger\HasLogger;
+use Scribe\HasLogger;
 use Fellowship\Messaging\MessageApi;
 use Fellowship\Sync\FunctionsLog;
 use Fellowship\Sync\MemberWatch;

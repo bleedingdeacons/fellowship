@@ -12,10 +12,8 @@ declare(strict_types=1);
  * call, not before it.
  *
  * Groups: `wordpress`, plus `rest` because the controller tests drive
- * route callbacks with WP_REST_Request/WP_REST_Response, plus `sentinel`
- * so HasLogger's resolution path runs rather than being skipped by its
- * function_exists('wp_log') guard. Not `acf` — Fellowship does not use
- * it directly.
+ * route callbacks with WP_REST_Request/WP_REST_Response. Not `acf` —
+ * Fellowship does not use it directly.
  */
 
 use BleedingDeacons\WpMocks\Bootstrap;
@@ -26,7 +24,15 @@ if (is_file($autoloader)) {
     require_once $autoloader;
 }
 
-Bootstrap::load(['wordpress', 'rest', 'sentinel']);
+Bootstrap::load(['wordpress', 'rest']);
+
+// What the code under test logs is kept in WpState::$logs, as [channel, level,
+// message, context], and emptied before each test.
+\Scribe\LoggerRegistry::bind(new \Scribe\CallbackProvider(
+    static function (string $channel, string $level, string $message, array $context): void {
+        \BleedingDeacons\WpMocks\WpState::$logs[] = [$channel, $level, $message, $context];
+    }
+));
 
 WpState::$pluginSlug = 'fellowship';
 

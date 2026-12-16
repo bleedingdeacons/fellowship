@@ -12,7 +12,8 @@ use Fellowship\Core\MaskedAddress;
 use Fellowship\Core\Settings;
 use Fellowship\Firebase\CloudLogging;
 use Fellowship\Firebase\FirebaseUnavailable;
-use Fellowship\Logger\HasLogger;
+use Scribe\HasLogger;
+use Scribe\LoggerRegistry;
 
 /**
  * Copies everything the Cloud Functions log into Sentinel's log, on the
@@ -100,8 +101,8 @@ final class FunctionsLog
 
     public function copy(): void
     {
-        // Without Sentinel there is nowhere to copy to, so wait for it.
-        if (!$this->settings->copiesFunctionsLog() || !$this->logging->isConfigured() || self::log() === null) {
+        // With no logger attached there is nowhere to copy to, so wait for one.
+        if (!$this->settings->copiesFunctionsLog() || !$this->logging->isConfigured() || !LoggerRegistry::isBound()) {
             return;
         }
 

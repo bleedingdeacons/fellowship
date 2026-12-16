@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "c10fc51d9d37c1b2b0bc2b73f4e6553c",
+    "content-hash": "889b9a9e3da9ff120d40756422393c39",
     "packages": [
         {
             "name": "bleedingdeacons/guardian",
@@ -162,6 +162,86 @@
                 "issues": "https://github.com/bleedingdeacons/principle/issues"
             },
             "time": "2026-12-06T21:39:37+00:00"
+        },
+        {
+            "name": "bleedingdeacons/scribe",
+            "version": "v1.1.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/bleedingdeacons/scribe.git",
+                "reference": "1d78c266dbe6b000058fc0fe85f340d704148071"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/bleedingdeacons/scribe/zipball/1d78c266dbe6b000058fc0fe85f340d704148071",
+                "reference": "1d78c266dbe6b000058fc0fe85f340d704148071",
+                "shasum": ""
+            },
+            "require": {
+                "php": ">=8.6"
+            },
+            "require-dev": {
+                "pestphp/pest": "^5.2",
+                "phpstan/phpstan": "^2.3",
+                "phpunit/phpunit": "^13.0",
+                "squizlabs/php_codesniffer": "^4.0"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "Scribe\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "Scribe\\Tests\\": "tests/"
+                }
+            },
+            "scripts": {
+                "test": [
+                    "pest"
+                ],
+                "test:unit": [
+                    "pest --testsuite=Unit"
+                ],
+                "test:coverage": [
+                    "pest --coverage-html ./tests/coverage"
+                ],
+                "phpcs": [
+                    "phpcs --standard=.phpcs.xml.dist"
+                ],
+                "phpcs:fix": [
+                    "phpcbf --standard=.phpcs.xml.dist"
+                ],
+                "phpstan": [
+                    "phpstan analyse --memory-limit=1G"
+                ],
+                "stan": [
+                    "@phpstan"
+                ],
+                "analyse": [
+                    "@phpstan"
+                ],
+                "check": [
+                    "@phpcs",
+                    "@stan",
+                    "@test"
+                ]
+            },
+            "license": [
+                "MIT (Modified)"
+            ],
+            "authors": [
+                {
+                    "name": "The Bleeding Deacons"
+                }
+            ],
+            "description": "The logging contract for the Bleeding Deacons suite: the Logger and LoggerProvider interfaces, the registry a logging plugin attaches to, the HasLogger trait every plugin logs through, and a PHP error log fallback. A Composer library, not a WordPress plugin.",
+            "support": {
+                "source": "https://github.com/bleedingdeacons/scribe/tree/v1.1.0",
+                "issues": "https://github.com/bleedingdeacons/scribe/issues"
+            },
+            "time": "2026-12-15T23:25:27+00:00"
         }
     ],
     "packages-dev": [

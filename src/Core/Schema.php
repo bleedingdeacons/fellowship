@@ -8,7 +8,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-use Fellowship\Logger\HasLogger;
+use Scribe\HasLogger;
 use wpdb;
 
 /**

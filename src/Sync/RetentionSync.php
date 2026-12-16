@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) {
 use Fellowship\Core\Settings;
 use Fellowship\Firebase\AdminFunctions;
 use Fellowship\Firebase\FirebaseUnavailable;
-use Fellowship\Logger\HasLogger;
+use Scribe\HasLogger;
 
 /**
  * Tells Firebase how long to keep messages, which is set on the settings screen.
