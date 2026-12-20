@@ -303,6 +303,7 @@ function passwordAuthenticatorMembers(): MemberRepository
     $member = test()->createStub(Member::class);
     $member->method('getId')->willReturn(7);
     $member->method('getPersonalEmail')->willReturn(PASSWORD_AUTHENTICATOR_MEMBER);
+    $member->method('isVerified')->willReturn(true);
 
     $repository = test()->createStub(MemberRepository::class);
     $repository->method('findByEmail')->willReturnCallback(

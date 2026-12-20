@@ -22,11 +22,11 @@ use Unity\Members\Interfaces\MemberRepository;
  * enrol people who never receive anything, or deliver to people who
  * should no longer be reachable.
  *
- * <b>The rule is deliberately thin: a Unity member with a valid personal
- * email.</b> Link is the fellowship's own address book, not a privileged
- * tool — a member is entitled to be reachable by it, and adding a role
- * requirement would mean a newcomer who has just given their email
- * cannot be messaged by the intergroup that took it.
+ * <b>The rule is deliberately thin: a verified Unity member with a valid
+ * personal email.</b> Link is the fellowship's own address book, not a
+ * privileged tool, so no role is needed. Verified is: Reach has an
+ * application form open to anyone, which adds a member whom nobody has
+ * checked, and that alone must not let them in.
  *
  * The email is the whole identity. OAuth verifies that the person at the
  * handset controls an address; this decides whether that address belongs
@@ -66,6 +66,6 @@ final class MemberGate
 
         $email = strtolower(trim($member->getPersonalEmail()));
 
-        return $email !== '' && is_email($email) !== false;
+        return $member->isVerified() && $email !== '' && is_email($email) !== false;
     }
 }
