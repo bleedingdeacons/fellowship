@@ -92,8 +92,8 @@ names rather than the intergroup's contact database.
 Everybody the gate admits is listed, whether or not they use Link; a member
 without a live device on Firebase is shown but can't be chosen.
 
-`MemberGate` is the single answer to "may this person use Link?": a Unity
-member with a usable personal email. It is consulted at sign-in, when a
+`MemberGate` is the single answer to "may this person use Link?": a verified
+Unity member with a usable personal email. It is consulted at sign-in, when a
 statement is signed, when an audience is resolved, and by the member watch.
 
 ## Devices, revoking and removing
