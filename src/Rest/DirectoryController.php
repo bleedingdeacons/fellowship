@@ -39,7 +39,7 @@ final class DirectoryController
 {
     use RequiresSecureTransport;
 
-    public const NAMESPACE = 'fellowship/v1';
+    public const REST_NAMESPACE = 'fellowship/v1';
 
     public function __construct(
         private readonly DirectoryPresenter $presenter,
@@ -56,7 +56,7 @@ final class DirectoryController
 
     public function registerRoutes(): void
     {
-        register_rest_route(self::NAMESPACE, '/directory', [
+        register_rest_route(self::REST_NAMESPACE, '/directory', [
             'methods'             => WP_REST_Server::READABLE,
             'callback'            => [$this, 'index'],
             'permission_callback' => '__return_true',

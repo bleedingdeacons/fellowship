@@ -215,7 +215,7 @@ final class SettingsPage
      */
     private function providerSection(): ProviderCredentialsSection
     {
-        $callbackUrl = rest_url(DeviceAuthController::NAMESPACE . '/auth/callback');
+        $callbackUrl = rest_url(DeviceAuthController::REST_NAMESPACE . '/auth/callback');
 
         return new ProviderCredentialsSection($this->settings, [
             ProviderField::google($callbackUrl),
