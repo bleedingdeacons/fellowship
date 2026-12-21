@@ -117,7 +117,7 @@ final class IdentityBroker
             'authorization_url' => $oauth->getAuthorizationUrl(
                 $issued['state'],
                 $issued['nonce'],
-                rest_url(DeviceAuthController::NAMESPACE . '/auth/callback'),
+                rest_url(DeviceAuthController::REST_NAMESPACE . '/auth/callback'),
                 $issued['code_verifier'],
             ),
         ];

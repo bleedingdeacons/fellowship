@@ -124,7 +124,7 @@ final class Plugin
             if (
                 $response instanceof \WP_REST_Response
                 && $request instanceof \WP_REST_Request
-                && str_starts_with(ltrim((string) $request->get_route(), '/'), DeviceAuthController::NAMESPACE)
+                && str_starts_with(ltrim((string) $request->get_route(), '/'), DeviceAuthController::REST_NAMESPACE)
             ) {
                 $response->header('Cache-Control', 'no-cache, no-store, must-revalidate, max-age=0, private');
             }

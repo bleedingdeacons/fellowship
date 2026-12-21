@@ -53,7 +53,7 @@ final class AttestationController
     use HasLogger;
     use RequiresSecureTransport;
 
-    public const NAMESPACE = 'fellowship/v1';
+    public const REST_NAMESPACE = 'fellowship/v1';
 
     /** Generous for people signing in; a script trying sign-ins hits it. */
     private const MEMBER_IP_MAX = 30;
@@ -87,13 +87,13 @@ final class AttestationController
 
     public function registerRoutes(): void
     {
-        register_rest_route(self::NAMESPACE, '/attest/member', [
+        register_rest_route(self::REST_NAMESPACE, '/attest/member', [
             'methods'             => WP_REST_Server::CREATABLE,
             'callback'            => [$this, 'member'],
             'permission_callback' => '__return_true',
         ]);
 
-        register_rest_route(self::NAMESPACE, '/attest/audience', [
+        register_rest_route(self::REST_NAMESPACE, '/attest/audience', [
             'methods'             => WP_REST_Server::CREATABLE,
             'callback'            => [$this, 'audience'],
             'permission_callback' => '__return_true',

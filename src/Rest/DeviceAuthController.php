@@ -53,7 +53,7 @@ final class DeviceAuthController
         return 'fellowship';
     }
 
-    public const NAMESPACE = 'fellowship/v1';
+    public const REST_NAMESPACE = 'fellowship/v1';
 
     /** Per-IP attempts allowed per window, and the window length. */
     private const ENROL_IP_MAX = 30;
@@ -90,7 +90,7 @@ final class DeviceAuthController
         // session, sign-out) are not registered: each was a way in that nothing
         // uses. The callback stays for other audiences' browser sign-ins, such
         // as Freedom's, and the password routes for setting a Link password.
-        register_rest_route(self::NAMESPACE, '/auth/callback', [
+        register_rest_route(self::REST_NAMESPACE, '/auth/callback', [
             'methods'             => WP_REST_Server::READABLE,
             'callback'            => [$this, 'callback'],
             'permission_callback' => '__return_true',
@@ -102,7 +102,7 @@ final class DeviceAuthController
         ]);
 
         // Ask for a set-or-reset link. Always answers the same thing.
-        register_rest_route(self::NAMESPACE, '/auth/password/request', [
+        register_rest_route(self::REST_NAMESPACE, '/auth/password/request', [
             'methods'             => WP_REST_Server::CREATABLE,
             'callback'            => [$this, 'requestPassword'],
             'permission_callback' => '__return_true',
@@ -112,7 +112,7 @@ final class DeviceAuthController
         ]);
 
         // Complete one, with the token from the emailed link.
-        register_rest_route(self::NAMESPACE, '/auth/password/complete', [
+        register_rest_route(self::REST_NAMESPACE, '/auth/password/complete', [
             'methods'             => WP_REST_Server::CREATABLE,
             'callback'            => [$this, 'completePassword'],
             'permission_callback' => '__return_true',
@@ -382,6 +382,6 @@ final class DeviceAuthController
 
     private function callbackUrl(): string
     {
-        return rest_url(self::NAMESPACE . '/auth/callback');
+        return rest_url(self::REST_NAMESPACE . '/auth/callback');
     }
 }

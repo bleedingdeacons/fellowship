@@ -39,7 +39,7 @@ final class FirebaseIdentityController
     use HasLogger;
     use RequiresSecureTransport;
 
-    public const NAMESPACE = 'fellowship/v1';
+    public const REST_NAMESPACE = 'fellowship/v1';
 
     /** The same allowance as enrolling with a password, per address. */
     private const IP_MAX = 30;
@@ -65,7 +65,7 @@ final class FirebaseIdentityController
 
     public function registerRoutes(): void
     {
-        register_rest_route(self::NAMESPACE, '/auth/identity/password', [
+        register_rest_route(self::REST_NAMESPACE, '/auth/identity/password', [
             'methods'             => WP_REST_Server::CREATABLE,
             'callback'            => [$this, 'password'],
             'permission_callback' => '__return_true',
