@@ -42,6 +42,7 @@ pest()->extend(TestCase::class)->in(
     'FunctionsLogTest.php',
     'IdentityBrokerTest.php',
     'InsecureAndLimitedTest.php',
+    'LinkApiContractTest.php',
     'LoggingTest.php',
     'MessageLogTest.php',
     'PasswordAuthenticatorTest.php',

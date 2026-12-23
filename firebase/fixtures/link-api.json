@@ -1,0 +1,658 @@
+{
+  "about": [
+    "What Link asks the site, the Functions and Firestore, and what each answers.",
+    "Fellowship keeps this file at firebase/fixtures/link-api.json and Link keeps the same file at TheBleedingDeacons.Intergroup.Link.Tests/Fixtures/link-api.json. Change both together.",
+    "A name in braces stands for something made afresh each time, such as a token or a key.",
+    "Dave is member 7 and is the one asking. Sue is member 8 and has Link. Pat is member 10, a GSR, and does not."
+  ],
+
+  "limits": {
+    "kem_public_key_bytes": 1216,
+    "signing_public_key_bytes": 1952,
+    "signature_bytes": 3309,
+    "envelope_characters": 65536
+  },
+
+  "site": {
+    "root": "/wp-json/fellowship/v1/",
+    "exchanges": {
+      "confirm a member": {
+        "method": "POST", "path": "attest/member", "bearer": "{sign_in}",
+        "body": {},
+        "status": 200, "answer": { "attestation": "{statement}" }
+      },
+      "confirm somebody who is not a member": {
+        "method": "POST", "path": "attest/member", "bearer": "{sign_in}",
+        "body": {},
+        "status": 403, "answer": {
+          "code": "fellowship_not_a_member",
+          "message": "That address does not match a member record.",
+          "data": { "status": 403 }
+        }
+      },
+      "confirm a sign-in that is too old": {
+        "method": "POST", "path": "attest/member", "bearer": "{sign_in}",
+        "body": {},
+        "status": 401, "answer": {
+          "code": "fellowship_bad_id_token",
+          "message": "That sign-in could not be verified.",
+          "data": { "status": 401 }
+        }
+      },
+      "confirm who a message is for": {
+        "method": "POST", "path": "attest/audience", "bearer": "{device_token}",
+        "body": { "memberIds": [8, 10] },
+        "status": 200, "answer": { "attestation": "{statement}" }
+      },
+      "confirm a committee and the GSRs": {
+        "method": "POST", "path": "attest/audience", "bearer": "{device_token}",
+        "body": { "committees": ["literature"], "gsrs": true },
+        "status": 200, "answer": { "attestation": "{statement}" }
+      },
+      "confirm a committee where that is switched off": {
+        "method": "POST", "path": "attest/audience", "bearer": "{device_token}",
+        "body": { "committees": ["literature"] },
+        "status": 403, "answer": {
+          "code": "fellowship_committee_send_disabled",
+          "message": "Sending to a committee or to all GSRs from the app is not enabled on this site.",
+          "data": { "status": 403 }
+        }
+      },
+      "confirm nobody left to send to": {
+        "method": "POST", "path": "attest/audience", "bearer": "{device_token}",
+        "body": { "memberIds": [9999] },
+        "status": 400, "answer": {
+          "code": "fellowship_no_recipients",
+          "message": "That message would not reach anybody.",
+          "data": { "status": 400 }
+        }
+      },
+      "confirm from a phone that was removed": {
+        "method": "POST", "path": "attest/audience", "bearer": "{device_token}",
+        "body": { "memberIds": [8] },
+        "status": 401, "answer": {
+          "code": "fellowship_unauthenticated",
+          "message": "This device is not signed in.",
+          "data": { "status": 401 }
+        }
+      },
+      "address book": {
+        "method": "GET", "path": "directory", "bearer": "{device_token}",
+        "status": 200, "answer": {
+          "members": [
+            { "id": 7, "name": "Dave P", "group": "Tuesday Bristol", "gsr": false, "position": "Literature Secretary", "hasDevice": true },
+            { "id": 10, "name": "Pat R", "group": "", "gsr": true, "position": "", "hasDevice": false },
+            { "id": 8, "name": "Sue M", "group": "Tuesday Bristol", "gsr": false, "position": "", "hasDevice": true }
+          ],
+          "committees": [{ "slug": "literature", "name": "Literature", "parent": 1 }],
+          "gsrs": 1
+        }
+      },
+      "address book where committees are switched off": {
+        "method": "GET", "path": "directory", "bearer": "{device_token}",
+        "status": 200, "answer": {
+          "members": [
+            { "id": 7, "name": "Dave P", "group": "Tuesday Bristol", "gsr": false, "position": "Literature Secretary", "hasDevice": true },
+            { "id": 10, "name": "Pat R", "group": "", "gsr": true, "position": "", "hasDevice": false },
+            { "id": 8, "name": "Sue M", "group": "Tuesday Bristol", "gsr": false, "position": "", "hasDevice": true }
+          ],
+          "committees": [],
+          "gsrs": null
+        }
+      },
+      "address book for a phone that was removed": {
+        "method": "GET", "path": "directory", "bearer": "{device_token}",
+        "status": 401, "answer": {
+          "code": "fellowship_unauthenticated",
+          "message": "This device is not signed in.",
+          "data": { "status": 401 }
+        }
+      },
+      "sign in with a password": {
+        "method": "POST", "path": "auth/identity/password",
+        "body": { "email": "dave@example.org", "password": "correct horse battery staple" },
+        "status": 200, "answer": { "token": "{password_token}" }
+      },
+      "sign in with the wrong password": {
+        "method": "POST", "path": "auth/identity/password",
+        "body": { "email": "dave@example.org", "password": "wrong" },
+        "status": 401, "answer": {
+          "code": "fellowship_bad_credentials",
+          "message": "Email or password is incorrect.",
+          "data": { "status": 401 }
+        }
+      },
+      "ask for a password link": {
+        "method": "POST", "path": "auth/password/request",
+        "body": { "email": "dave@example.org" },
+        "status": 200, "answer": {
+          "sent": true,
+          "message": "If that address belongs to a member, a link is on its way. It expires in an hour."
+        }
+      },
+      "set a password": {
+        "method": "POST", "path": "auth/password/complete",
+        "body": { "token": "{code}", "password": "correct horse battery staple" },
+        "status": 200, "answer": { "ok": true }
+      },
+      "set a password that is too short": {
+        "method": "POST", "path": "auth/password/complete",
+        "body": { "token": "{code}", "password": "short" },
+        "status": 422, "answer": {
+          "code": "fellowship_weak_password",
+          "message": "Please use at least 14 characters. A few random words make a strong, memorable password.",
+          "data": { "status": 422 }
+        }
+      },
+      "set a password with a used link": {
+        "method": "POST", "path": "auth/password/complete",
+        "body": { "token": "{code}", "password": "correct horse battery staple" },
+        "status": 400, "answer": {
+          "code": "fellowship_bad_reset_token",
+          "message": "That link has expired or has already been used. Please ask for a new one.",
+          "data": { "status": 400 }
+        }
+      }
+    }
+  },
+
+  "statements": {
+    "confirm a member": {
+      "iss": "fellowship-site@fellowship-510917.iam.gserviceaccount.com",
+      "aud": "fellowship-functions:fellowship-510917",
+      "sub": "{sign_in_user}",
+      "kind": "member",
+      "memberId": 7
+    },
+    "confirm who a message is for": {
+      "iss": "fellowship-site@fellowship-510917.iam.gserviceaccount.com",
+      "aud": "fellowship-functions:fellowship-510917",
+      "sub": "{device}",
+      "kind": "audience",
+      "senderMemberId": 7,
+      "memberIds": [8, 10],
+      "audience": "members"
+    },
+    "confirm a committee and the GSRs": {
+      "iss": "fellowship-site@fellowship-510917.iam.gserviceaccount.com",
+      "aud": "fellowship-functions:fellowship-510917",
+      "sub": "{device}",
+      "kind": "audience",
+      "senderMemberId": 7,
+      "memberIds": [8, 10],
+      "audience": "part"
+    }
+  },
+
+  "password_sign_in": {
+    "uid": "pw_7",
+    "claims": { "memberId": 7, "identity": "password" }
+  },
+
+  "functions": {
+    "region": "europe-west2",
+    "calls": {
+      "enrol": {
+        "function": "enrol", "bearer": "{sign_in}",
+        "data": {
+          "platform": "android",
+          "attestation": "{statement}",
+          "label": "Dave's phone",
+          "pushToken": "push-dave",
+          "kemPublicKey": "{kem_public_key}",
+          "signingPublicKey": "{signing_public_key}"
+        },
+        "status": 200, "answer": { "result": { "deviceId": "{device}", "memberId": 7, "token": "{custom_token}" } }
+      },
+      "enrol one phone too many": {
+        "function": "enrol", "bearer": "{sign_in}",
+        "data": {
+          "platform": "android",
+          "attestation": "{statement}",
+          "kemPublicKey": "{kem_public_key}",
+          "signingPublicKey": "{signing_public_key}"
+        },
+        "status": 400, "answer": {
+          "error": {
+            "status": "FAILED_PRECONDITION",
+            "message": "This member already has 5 devices enrolled. Remove one before adding another.",
+            "details": { "reason": "fellowship_too_many_devices" }
+          }
+        }
+      },
+      "enrol with a sign-in already used": {
+        "function": "enrol", "bearer": "{sign_in}",
+        "data": {
+          "platform": "android",
+          "attestation": "{statement}",
+          "kemPublicKey": "{kem_public_key}",
+          "signingPublicKey": "{signing_public_key}"
+        },
+        "status": 401, "answer": {
+          "error": {
+            "status": "UNAUTHENTICATED",
+            "message": "That sign-in could not be verified.",
+            "details": { "reason": "fellowship_bad_id_token" }
+          }
+        }
+      },
+      "take over": {
+        "function": "takeOverDevice", "bearer": "{sign_in}",
+        "data": {
+          "platform": "ios",
+          "attestation": "{statement}",
+          "label": "Dave's new phone",
+          "pushToken": "push-new",
+          "deviceId": "{device}",
+          "keySignature": "{signature}"
+        },
+        "status": 200, "answer": { "result": { "deviceId": "{device}", "memberId": 7, "token": "{custom_token}" } }
+      },
+      "take over with an older key": {
+        "function": "takeOverDevice", "bearer": "{sign_in}",
+        "data": {
+          "platform": "ios",
+          "attestation": "{statement}",
+          "deviceId": "{device}",
+          "keySignature": "{signature}"
+        },
+        "status": 400, "answer": {
+          "error": {
+            "status": "FAILED_PRECONDITION",
+            "message": "That backup is for an older key.",
+            "details": { "reason": "fellowship_key_mismatch" }
+          }
+        }
+      },
+      "take over a phone that was removed": {
+        "function": "takeOverDevice", "bearer": "{sign_in}",
+        "data": {
+          "platform": "ios",
+          "attestation": "{statement}",
+          "deviceId": "{device}",
+          "keySignature": "{signature}"
+        },
+        "status": 400, "answer": {
+          "error": {
+            "status": "FAILED_PRECONDITION",
+            "message": "That device has been removed.",
+            "details": { "reason": "fellowship_device_revoked" }
+          }
+        }
+      },
+      "take over a phone nobody knows": {
+        "function": "takeOverDevice", "bearer": "{sign_in}",
+        "data": {
+          "platform": "ios",
+          "attestation": "{statement}",
+          "deviceId": "{device}",
+          "keySignature": "{signature}"
+        },
+        "status": 404, "answer": {
+          "error": {
+            "status": "NOT_FOUND",
+            "message": "No such device.",
+            "details": { "reason": "fellowship_no_such_device" }
+          }
+        }
+      },
+      "replace the key": {
+        "function": "replaceKey", "bearer": "{sign_in}",
+        "data": {
+          "deviceId": "{device}",
+          "attestation": "{statement}",
+          "kemPublicKey": "{kem_public_key}",
+          "signingPublicKey": "{signing_public_key}"
+        },
+        "status": 200, "answer": { "result": { "deviceId": "{device}" } }
+      },
+      "sign out": {
+        "function": "signOut", "bearer": "{device_token}",
+        "data": {},
+        "status": 200, "answer": { "result": {} }
+      },
+      "who a message reaches": {
+        "function": "resolveAudience", "bearer": "{device_token}",
+        "data": { "memberIds": [8, 10], "attestation": "{statement}" },
+        "status": 200, "answer": {
+          "result": {
+            "id": 1879040000000000,
+            "devices": [{ "deviceId": "{their_device}", "memberId": 8, "kemPublicKey": "{their_kem_public_key}" }],
+            "members": 2,
+            "reachable": 1
+          }
+        }
+      },
+      "who a message reaches, from a phone that was removed": {
+        "function": "resolveAudience", "bearer": "{device_token}",
+        "data": { "memberIds": [8, 10], "attestation": "{statement}" },
+        "status": 401, "answer": {
+          "error": {
+            "status": "UNAUTHENTICATED",
+            "message": "This device is not signed in.",
+            "details": { "reason": "fellowship_unauthenticated" }
+          }
+        }
+      },
+      "send": {
+        "function": "sendMessage", "bearer": "{device_token}",
+        "data": {
+          "memberIds": [8, 10],
+          "id": 1879040000000000,
+          "envelopes": [{ "deviceId": "{their_device}", "v": 1, "c": "{c}", "p": "{p}" }],
+          "attestation": "{statement}"
+        },
+        "status": 200, "answer": {
+          "result": { "id": 1879040000000000, "createdAt": 1835000000, "members": 2, "reachable": 1 }
+        }
+      },
+      "send when who it reaches has changed": {
+        "function": "sendMessage", "bearer": "{device_token}",
+        "data": {
+          "memberIds": [8, 10],
+          "id": 1879040000000000,
+          "envelopes": [{ "deviceId": "{their_device}", "v": 1, "c": "{c}", "p": "{p}" }],
+          "attestation": "{statement}"
+        },
+        "status": 400, "answer": {
+          "error": {
+            "status": "FAILED_PRECONDITION",
+            "message": "Who this message reaches has changed.",
+            "details": { "reason": "fellowship_stale_audience" }
+          }
+        }
+      },
+      "send too often": {
+        "function": "sendMessage", "bearer": "{device_token}",
+        "data": {
+          "memberIds": [8, 10],
+          "id": 1879040000000000,
+          "envelopes": [{ "deviceId": "{their_device}", "v": 1, "c": "{c}", "p": "{p}" }],
+          "attestation": "{statement}"
+        },
+        "status": 429, "answer": {
+          "error": {
+            "status": "RESOURCE_EXHAUSTED",
+            "message": "Too many messages sent from this device. Please wait a few minutes.",
+            "details": { "reason": "fellowship_rate_limited" }
+          }
+        }
+      }
+    }
+  },
+
+  "firestore": {
+    "collect messages": {
+      "method": "POST", "path": "devices/{device}:runQuery",
+      "body": {
+        "structuredQuery": {
+          "from": [{ "collectionId": "inbox" }],
+          "where": {
+            "fieldFilter": {
+              "field": { "fieldPath": "seq" },
+              "op": "GREATER_THAN",
+              "value": { "integerValue": "1879039078398976" }
+            }
+          },
+          "orderBy": [{ "field": { "fieldPath": "seq" }, "direction": "ASCENDING" }],
+          "limit": 200
+        }
+      },
+      "status": 200, "answer": [
+        {
+          "document": {
+            "name": "projects/{project}/databases/(default)/documents/devices/{device}/inbox/1879040000000000",
+            "fields": {
+              "v": { "integerValue": "1" },
+              "c": { "stringValue": "{c}" },
+              "p": { "stringValue": "{p}" },
+              "seq": { "integerValue": "1879040000000000" },
+              "senderMemberId": { "integerValue": "8" },
+              "createdAt": { "timestampValue": "2028-02-24T10:13:20.5Z" }
+            }
+          }
+        }
+      ]
+    },
+    "collect messages when there are none": {
+      "method": "POST", "path": "devices/{device}:runQuery",
+      "body": {
+        "structuredQuery": {
+          "from": [{ "collectionId": "inbox" }],
+          "where": {
+            "fieldFilter": {
+              "field": { "fieldPath": "seq" },
+              "op": "GREATER_THAN",
+              "value": { "integerValue": "1879039078398976" }
+            }
+          },
+          "orderBy": [{ "field": { "fieldPath": "seq" }, "direction": "ASCENDING" }],
+          "limit": 200
+        }
+      },
+      "status": 200, "answer": [{}]
+    },
+    "collect one message": {
+      "method": "GET", "path": "devices/{device}/inbox/1879040000000000",
+      "status": 200, "answer": {
+        "name": "projects/{project}/databases/(default)/documents/devices/{device}/inbox/1879040000000000",
+        "fields": {
+          "v": { "integerValue": "1" },
+          "c": { "stringValue": "{c}" },
+          "p": { "stringValue": "{p}" },
+          "seq": { "integerValue": "1879040000000000" },
+          "senderMemberId": { "integerValue": "8" },
+          "createdAt": { "timestampValue": "2028-02-24T10:13:20.5Z" }
+        }
+      }
+    },
+    "collect one message that is gone": {
+      "method": "GET", "path": "devices/{device}/inbox/1879040000000001",
+      "status": 404
+    },
+    "say a message arrived": {
+      "method": "PATCH", "path": "messages/1879040000000000/receipts/7?updateMask.fieldPaths=receivedAt",
+      "body": { "fields": { "receivedAt": { "timestampValue": "2028-02-24T10:13:20Z" } } },
+      "status": 200
+    },
+    "say a message was read": {
+      "method": "PATCH", "path": "messages/1879040000000000/receipts/7?updateMask.fieldPaths=readAt",
+      "body": { "fields": { "readAt": { "timestampValue": "2028-02-24T10:13:20Z" } } },
+      "status": 200
+    },
+    "how far a sent message got": {
+      "method": "POST", "path": ":runQuery",
+      "body": {
+        "structuredQuery": {
+          "from": [{ "collectionId": "messages" }],
+          "where": {
+            "compositeFilter": {
+              "op": "AND",
+              "filters": [
+                {
+                  "fieldFilter": {
+                    "field": { "fieldPath": "senderMemberId" },
+                    "op": "EQUAL",
+                    "value": { "integerValue": "7" }
+                  }
+                },
+                {
+                  "fieldFilter": {
+                    "field": { "fieldPath": "__name__" },
+                    "op": "GREATER_THAN_OR_EQUAL",
+                    "value": { "referenceValue": "projects/{project}/databases/(default)/documents/messages/1879040000000000" }
+                  }
+                }
+              ]
+            }
+          },
+          "orderBy": [{ "field": { "fieldPath": "__name__" }, "direction": "ASCENDING" }],
+          "limit": 400
+        }
+      },
+      "status": 200, "answer": [
+        {
+          "document": {
+            "name": "projects/{project}/databases/(default)/documents/messages/1879040000000000",
+            "fields": {
+              "senderMemberId": { "integerValue": "7" },
+              "audience": { "stringValue": "members" },
+              "recipientMemberIds": { "arrayValue": { "values": [{ "integerValue": "8" }] } },
+              "recipientCount": { "integerValue": "1" },
+              "receivedCount": { "integerValue": "1" },
+              "readCount": { "integerValue": "0" },
+              "createdAt": { "timestampValue": "2028-02-24T10:13:20.5Z" }
+            }
+          }
+        }
+      ]
+    },
+    "changes to my phones": {
+      "method": "POST", "path": ":runQuery",
+      "body": {
+        "structuredQuery": {
+          "from": [{ "collectionId": "deviceEvents" }],
+          "where": {
+            "fieldFilter": {
+              "field": { "fieldPath": "memberId" },
+              "op": "EQUAL",
+              "value": { "integerValue": "7" }
+            }
+          },
+          "orderBy": [{ "field": { "fieldPath": "at" }, "direction": "DESCENDING" }],
+          "limit": 50
+        }
+      },
+      "status": 200, "answer": [
+        {
+          "document": {
+            "name": "projects/{project}/databases/(default)/documents/deviceEvents/{event}",
+            "fields": {
+              "memberId": { "integerValue": "7" },
+              "deviceId": { "stringValue": "{other_device}" },
+              "kind": { "stringValue": "takeOver" },
+              "actor": { "stringValue": "member" },
+              "signInProvider": { "stringValue": "google.com" },
+              "platform": { "stringValue": "ios" },
+              "at": { "timestampValue": "2028-02-24T10:13:20.5Z" },
+              "keyProved": { "booleanValue": true },
+              "previous": {
+                "mapValue": {
+                  "fields": { "platform": { "stringValue": "android" }, "label": { "stringValue": "Dave's tablet" } }
+                }
+              }
+            }
+          }
+        },
+        {
+          "document": {
+            "name": "projects/{project}/databases/(default)/documents/deviceEvents/{event}",
+            "fields": {
+              "memberId": { "integerValue": "7" },
+              "deviceId": { "stringValue": "{other_device}" },
+              "kind": { "stringValue": "enrol" },
+              "actor": { "stringValue": "member" },
+              "signInProvider": { "stringValue": "google.com" },
+              "platform": { "stringValue": "android" },
+              "at": { "timestampValue": "2028-02-24T10:13:20.5Z" }
+            }
+          }
+        },
+        {
+          "document": {
+            "name": "projects/{project}/databases/(default)/documents/deviceEvents/{event}",
+            "fields": {
+              "memberId": { "integerValue": "7" },
+              "deviceId": { "stringValue": "{device}" },
+              "kind": { "stringValue": "enrol" },
+              "actor": { "stringValue": "member" },
+              "signInProvider": { "stringValue": "google.com" },
+              "platform": { "stringValue": "android" },
+              "at": { "timestampValue": "2028-02-24T10:13:20.5Z" }
+            }
+          }
+        }
+      ]
+    },
+    "who has joined": {
+      "method": "POST", "path": ":runQuery",
+      "body": {
+        "structuredQuery": {
+          "from": [{ "collectionId": "fellows" }],
+          "where": {
+            "fieldFilter": {
+              "field": { "fieldPath": "welcome" },
+              "op": "EQUAL",
+              "value": { "booleanValue": true }
+            }
+          },
+          "orderBy": [{ "field": { "fieldPath": "joinedAt" }, "direction": "DESCENDING" }],
+          "limit": 20
+        }
+      },
+      "status": 200, "answer": [
+        {
+          "document": {
+            "name": "projects/{project}/databases/(default)/documents/fellows/8",
+            "fields": {
+              "memberId": { "integerValue": "8" },
+              "joinedAt": { "timestampValue": "2028-02-24T10:13:20.5Z" },
+              "welcome": { "booleanValue": true }
+            }
+          }
+        },
+        {
+          "document": {
+            "name": "projects/{project}/databases/(default)/documents/fellows/7",
+            "fields": {
+              "memberId": { "integerValue": "7" },
+              "joinedAt": { "timestampValue": "2028-02-24T10:13:20.5Z" },
+              "welcome": { "booleanValue": true }
+            }
+          }
+        }
+      ]
+    },
+    "a new push address": {
+      "method": "PATCH", "path": "devices/{device}?updateMask.fieldPaths=pushToken",
+      "body": { "fields": { "pushToken": { "stringValue": "push-later" } } },
+      "status": 200
+    },
+    "this phone's key has gone": {
+      "method": "PATCH", "path": "devices/{device}?updateMask.fieldPaths=keyFault",
+      "body": { "fields": { "keyFault": { "booleanValue": true } } },
+      "status": 200
+    }
+  },
+
+  "pushes": {
+    "a message": { "v": "1", "id": "1879040000000000", "s": "7", "c": "{c}", "p": "{p}" },
+    "a message too long to carry": { "v": "1", "id": "1879040000000000", "s": "7" },
+    "a phone was added": { "v": "1", "t": "device", "e": "{event}", "kind": "enrol" },
+    "somebody joined": { "v": "1", "t": "joined", "m": "8" }
+  },
+
+  "messages": {
+    "from the site": {
+      "id": 1879040000000000,
+      "uuid": "{uuid}",
+      "subject": "Intergroup moved",
+      "body": "Now the 14th, same room — bring a friend.",
+      "sender": "Dave P",
+      "sender_id": 7,
+      "created_at": 1835000000,
+      "reply_to": 1879039000000000
+    },
+    "from a phone": {
+      "id": 1879040000000000,
+      "uuid": "{uuid}",
+      "subject": "Intergroup moved",
+      "body": "Now the 14th, same room — bring a friend.",
+      "sender": "Dave P",
+      "sender_id": 7,
+      "created_at": 1835000000,
+      "reply_to": 1879039000000000,
+      "read_at": 0
+    }
+  }
+}
