@@ -76,7 +76,7 @@ interface Exchange {
 const file = JSON.parse(readFileSync(resolve(__dirname, '../../fixtures/link-api.json'), 'utf8')) as {
   limits: Record<string, number>;
   statements: Record<string, Json>;
-  password_sign_in: { uid: string; claims: Json };
+  member_sign_in: { uid: string; claims: Json };
   functions: { region: string; calls: Record<string, Call> };
   firestore: Record<string, Exchange>;
   pushes: Record<string, Json>;
@@ -244,7 +244,7 @@ describe('the Functions answer Link as the shared file says', () => {
   });
 
   test('a password sign-in, as the site makes one, enrols a phone', async () => {
-    const { uid, claims } = file.password_sign_in;
+    const { uid, claims } = file.member_sign_in;
     const caller = await unityCaller(7);
     Object.assign(caller, { uid, token: { ...caller.token, uid, sub: uid, auth_time: NOW, ...claims } });
     named.sign_in_user = uid;

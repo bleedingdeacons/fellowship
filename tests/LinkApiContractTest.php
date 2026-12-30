@@ -334,7 +334,7 @@ test('the site answers Link as the shared file says', function (string $name) {
     }
     if (isset($answer['token'])) {
         $claims = linkApiClaims($answer['token']);
-        expect(['uid' => $claims['uid'], 'claims' => $claims['claims']])->toBe(linkApiFile()['password_sign_in']);
+        expect(['uid' => $claims['uid'], 'claims' => $claims['claims']])->toBe(linkApiFile()['member_sign_in']);
         $answer['token'] = '{password_token}';
     }
 

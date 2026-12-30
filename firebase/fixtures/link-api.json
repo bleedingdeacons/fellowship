@@ -184,7 +184,7 @@
     }
   },
 
-  "password_sign_in": {
+  "member_sign_in": {
     "uid": "pw_7",
     "claims": { "memberId": 7, "identity": "password" }
   },
