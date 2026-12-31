@@ -26,6 +26,9 @@ if (is_file($autoloader)) {
 
 Bootstrap::load(['wordpress', 'rest']);
 
+// The rate limit's counter.
+require_once __DIR__ . '/Support/object-cache.php';
+
 // What the code under test logs is kept in WpState::$logs, as [channel, level,
 // message, context], and emptied before each test.
 \Scribe\LoggerRegistry::bind(new \Scribe\CallbackProvider(
