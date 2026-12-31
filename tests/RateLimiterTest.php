@@ -13,6 +13,10 @@ use Fellowship\Core\RateLimiter;
 
 covers(RateLimiter::class);
 
+beforeEach(function () {
+    WpState::$transients = [];
+});
+
 it('counts in the object cache when there is one', function () {
     $limiter = new RateLimiter();
     $limiter->overLimit('k', 3, 60);
