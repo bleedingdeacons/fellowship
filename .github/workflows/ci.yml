@@ -89,7 +89,7 @@ jobs:
           path: sentinel
 
       - name: Setup PHP ${{ matrix.php }}
-        uses: shivammathur/setup-php@e8d43d139fbfbe401c32ef3a3a32e14075f20122 # main 2026-11-20, the first ref with PHP 8.6 stable (2.40.0 still treats it as nightly)
+        uses: shivammathur/setup-php@139ba38ce618c2fcadb5d47ff23e501cff98ed19 # main 2026-11-20, the first ref with PHP 8.6 stable (2.40.0 still treats it as nightly)
         with:
           php-version: ${{ matrix.php }}
           # zip: build.php assembles the release archive with ZipArchive.
@@ -428,7 +428,7 @@ jobs:
 
       - name: Setup Node
         if: steps.changes.outputs.run == 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -523,7 +523,7 @@ jobs:
           path: sentinel
 
       - name: Setup PHP 8.6
-        uses: shivammathur/setup-php@e8d43d139fbfbe401c32ef3a3a32e14075f20122 # main 2026-11-20, the first ref with PHP 8.6 stable (2.40.0 still treats it as nightly)
+        uses: shivammathur/setup-php@139ba38ce618c2fcadb5d47ff23e501cff98ed19 # main 2026-11-20, the first ref with PHP 8.6 stable (2.40.0 still treats it as nightly)
         with:
           php-version: '8.6'
           # zip: build.php assembles the release archive with ZipArchive.
