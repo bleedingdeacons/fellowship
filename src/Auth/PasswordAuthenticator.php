@@ -34,8 +34,12 @@ use Unity\Auth\PasswordCredential;
  *     including running a throwaway {@see password_verify()} so the two
  *     can't be told apart by response timing (no account enumeration).
  *   - Per-account lockout after {@see MAX_FAILED_ATTEMPTS} failures.
- *   - Reset tokens are random 32-byte values mailed in the clear but
- *     stored only as a SHA-256 hash, single-use and 60-minute expiry.
+ *   - Reset codes are 12 random characters (60 bits), short enough to type.
+ *     Link sends the code alone, so a guess is a guess at every code
+ *     outstanding; 60 bits keeps that hopeless, and keeps the stored SHA-256
+ *     hash from being worked backwards before the code expires. Do not
+ *     shorten it further without limiting guesses some other way. Codes are
+ *     single-use, with a 60-minute expiry.
  *   - A reset link is issued only for an eligible member; a request for
  *     any other address is a silent no-op so the caller can respond
  *     identically either way.
@@ -46,8 +50,6 @@ use Unity\Auth\PasswordCredential;
  */
 final class PasswordAuthenticator
 {
-    use Base64Url;
-
     /** Session/identity provider label for password sign-ins. */
     public const PROVIDER = 'password';
 
@@ -66,6 +68,11 @@ final class PasswordAuthenticator
      * can't repeatedly flood a member's inbox with reset links.
      */
     public const RESET_COOLDOWN_SECONDS = 90;
+
+    /** What a reset code is made of: no I, L, O or U, which are easily misread. */
+    private const CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+    private const CODE_LENGTH = 12;
 
     public function __construct(
         private readonly PasswordCredentialRepository $credentials,
@@ -163,14 +170,14 @@ final class PasswordAuthenticator
             }
         }
 
-        $rawToken  = $this->base64UrlEncode(random_bytes(32));
-        $tokenHash = hash('sha256', $rawToken);
+        $code      = $this->newCode();
+        $tokenHash = hash('sha256', $code);
 
         $this->credentials->storeResetToken($email, $tokenHash, $now + self::RESET_TTL_SECONDS, $now);
         // Queued, not sent: the send happens after the response so that
         // an eligible address and an ineligible one take the same time
         // to answer. See PasswordResetMailer for the full reasoning.
-        $this->mailer->queue($email, $rawToken);
+        $this->mailer->queue($email, implode('-', str_split($code, 4)));
 
         return true;
     }
@@ -186,12 +193,12 @@ final class PasswordAuthenticator
      */
     public function completeReset(string $rawToken, string $newPassword, int $now): PasswordResetResult
     {
-        $rawToken = trim($rawToken);
-        if ($rawToken === '') {
+        $code = $this->normaliseCode($rawToken);
+        if (strlen($code) !== self::CODE_LENGTH) {
             return PasswordResetResult::invalidToken();
         }
 
-        $tokenHash = hash('sha256', $rawToken);
+        $tokenHash = hash('sha256', $code);
         $cred = $this->credentials->findByResetTokenHash($tokenHash);
         if (
             $cred === null
@@ -244,6 +251,26 @@ final class PasswordAuthenticator
     private function isEligibleMember(string $email): bool
     {
         return $this->gate->authorisedMember($email) !== null;
+    }
+
+    private function newCode(): string
+    {
+        $code = '';
+        foreach (str_split(random_bytes(self::CODE_LENGTH)) as $byte) {
+            // 32 characters, so the low five bits pick one evenly.
+            $code .= self::CODE_ALPHABET[ord($byte) & 31];
+        }
+        return $code;
+    }
+
+    /**
+     * The code as it was issued, however it was typed: any case, with or
+     * without the dashes, and with O for 0 or I or L for 1.
+     */
+    private function normaliseCode(string $typed): string
+    {
+        $code = (string) preg_replace('/[^0-9A-Z]/', '', strtoupper($typed));
+        return strtr($code, ['O' => '0', 'I' => '1', 'L' => '1']);
     }
 
     private function normaliseEmail(string $email): string

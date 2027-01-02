@@ -291,7 +291,7 @@ beforeEach(function () {
     $this->emailedCode = function (): string {
         ($this->send)(linkApiFile()['site']['exchanges']['ask for a password link']);
         $this->mailer->flush();
-        $this->assertSame(1, preg_match('~^([A-Za-z0-9_-]{40,})$~m', (string) WpState::$mail[0]['message'], $found));
+        $this->assertSame(1, preg_match('~^([0-9A-Z]{4}(?:-[0-9A-Z]{4}){2})$~m', (string) WpState::$mail[0]['message'], $found));
 
         return $found[1];
     };

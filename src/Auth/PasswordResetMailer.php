@@ -14,9 +14,8 @@ use function wp_mail;
 /**
  * Emails the one-time link a member uses to set or reset their password.
  *
- * The link carries only the raw reset token (`?token=…`); the address is
- * not put in the URL, and only the token's SHA-256 hash is stored server
- * side. Plain-text body — it carries a security-sensitive link to an
+ * The mail carries only the code, and only the code's SHA-256 hash is
+ * stored server side. Plain-text body — it carries a security-sensitive link to an
  * inbox and plain text avoids any HTML-injection surface.
  *
  * A thin wrapper over wp_mail returning its success flag so the caller can
@@ -137,6 +136,8 @@ final class PasswordResetMailer
             'Open Link, choose "Set or reset a password", and enter this code:',
             '',
             $rawToken,
+            '',
+            'Capitals and dashes do not matter.',
             '',
             'The code can be used once and expires after 60 minutes. If you did not',
             'request this, you can safely ignore this email — nothing has changed,',
