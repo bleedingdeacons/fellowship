@@ -147,8 +147,8 @@ Everything is under `fellowship/v1` and everything requires HTTPS.
 | Route | Auth | What |
 | --- | --- | --- |
 | `POST /auth/identity/password` | none | Check a Unity password and answer a five-minute Firebase custom token, uid `pw_<member id>`. Enrols nothing. |
-| `POST /auth/password/request` | none | Email a set-or-reset code. Answers the same whoever the address belongs to. |
-| `POST /auth/password/complete` | none | Set the password with that code. |
+| `POST /auth/password/request` | none | Email a set-or-reset code: 12 characters, good for an hour. Answers the same whoever the address belongs to. |
+| `POST /auth/password/complete` | none | Set the password with that code, in any case and with or without its dashes. |
 | `POST /attest/member` | a Firebase sign-in under five minutes old | Answers `attestation`: this sign-in is this member. For `enrol`, `replaceKey` and `takeOverDevice`. A refusal is logged in Sentinel with its reason, the address masked. |
 | `POST /attest/audience` | a live device's Firebase ID token | `memberIds`, `committees` or `gsrs`: answers `attestation`, the member ids the message reaches, sender left out. For `resolveAudience` and `sendMessage`. |
 | `GET /directory` | a live device's Firebase ID token | Address book. |

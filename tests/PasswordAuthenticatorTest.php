@@ -179,6 +179,49 @@ test('a valid token sets the password', function () {
     expect($this->auth->attemptLogin(PASSWORD_AUTHENTICATOR_MEMBER, PASSWORD_AUTHENTICATOR_GOOD_PASSWORD, $this->now))->not->toBeNull();
 });
 
+test('the code is accepted however it is typed', function (callable $typed) {
+    $code = requestLink(PASSWORD_AUTHENTICATOR_MEMBER);
+
+    expect($this->auth->completeReset($typed($code), PASSWORD_AUTHENTICATOR_GOOD_PASSWORD, $this->now)->isOk())->toBeTrue();
+})->with([
+    'as sent' => [fn(string $code): string => $code],
+    'small letters' => [fn(string $code): string => strtolower($code)],
+    'no dashes' => [fn(string $code): string => str_replace('-', '', $code)],
+    'spaces for dashes' => [fn(string $code): string => ' ' . str_replace('-', ' ', $code) . "\n"],
+    'O for 0 and l for 1' => [fn(string $code): string => strtr($code, ['0' => 'O', '1' => 'l'])],
+]);
+
+test('O, I and L are read as the digits they look like', function () {
+    // Stored by hand, since a random code need not hold a 0 or a 1.
+    $this->credentials->storeResetToken(
+        PASSWORD_AUTHENTICATOR_MEMBER,
+        hash('sha256', '0011ABCD2345'),
+        $this->now + PasswordAuthenticator::RESET_TTL_SECONDS,
+        $this->now,
+    );
+
+    expect($this->auth->completeReset('oOiL-abcd-2345', PASSWORD_AUTHENTICATOR_GOOD_PASSWORD, $this->now)->isOk())->toBeTrue();
+});
+
+test('part of a code is refused', function () {
+    $code = requestLink(PASSWORD_AUTHENTICATOR_MEMBER);
+
+    foreach (['', '----', substr($code, 0, 9), $code . 'A'] as $typed) {
+        expect($this->auth->completeReset($typed, PASSWORD_AUTHENTICATOR_GOOD_PASSWORD, $this->now)->status)->toBe(PasswordResetResult::INVALID_TOKEN);
+    }
+});
+
+test('codes are not repeated and hold no easily misread letter', function () {
+    $codes = [];
+    for ($i = 0; $i < 200; $i++) {
+        $this->now += PasswordAuthenticator::RESET_COOLDOWN_SECONDS + 1;
+        $codes[] = requestLink(PASSWORD_AUTHENTICATOR_MEMBER);
+    }
+
+    expect(array_unique($codes))->toHaveCount(200);
+    expect(implode('', $codes))->not->toMatch('/[ILOU]/');
+});
+
 test('a token is single use', function () {
     $token = requestLink(PASSWORD_AUTHENTICATOR_MEMBER);
 
@@ -276,8 +319,8 @@ function requestLink(string $email): string
 
     $body = (string) (WpState::$mail[count(WpState::$mail) - 1]['message'] ?? '');
 
-    // The code is on a line of its own, base64url of 32 random bytes.
-    expect(preg_match('~^([A-Za-z0-9_-]{40,})$~m', $body, $matches))->toBe(1, 'The email did not carry a usable code.');
+    // The code is on a line of its own, three groups of four.
+    expect(preg_match('~^([0-9A-Z]{4}(?:-[0-9A-Z]{4}){2})$~m', $body, $matches))->toBe(1, 'The email did not carry a usable code.');
 
     return $matches[1];
 }

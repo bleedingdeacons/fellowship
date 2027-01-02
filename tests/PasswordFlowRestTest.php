@@ -143,7 +143,7 @@ function requestCode(): string
 
     $body = (string) (WpState::$mail[count(WpState::$mail) - 1]['message'] ?? '');
 
-    expect(preg_match('~^([A-Za-z0-9_-]{40,})$~m', $body, $matches))->toBe(1);
+    expect(preg_match('~^([0-9A-Z]{4}(?:-[0-9A-Z]{4}){2})$~m', $body, $matches))->toBe(1);
 
     return $matches[1];
 }
